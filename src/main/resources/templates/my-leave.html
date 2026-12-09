@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('My leave')}"></head>
+<body>
+<header th:replace="~{layout :: nav('my-leave')}"></header>
+<main class="container" data-live>
+    <div th:replace="~{layout :: flash}"></div>
+    <hgroup>
+        <h1>My leave</h1>
+        <p>You get no tickets on these days, from any client. Your supervisor sees it straight away.</p>
+    </hgroup>
+
+    <article>
+        <h2>Coming up</h2>
+        <p th:if="${leaves.isEmpty()}" class="muted">No leave coming up.</p>
+        <div class="overflow-auto" th:unless="${leaves.isEmpty()}">
+            <table>
+                <tbody>
+                <tr th:each="leave : ${leaves}">
+                    <td th:text="${leave.label()}">07 Dec</td>
+                    <td th:replace="~{leave-edit :: edit(${leave}, @{/me/leave/{id}(id=${leave.id()})}, null)}"></td>
+                    <td class="actions">
+                        <form method="post" th:action="@{/me/leave/{id}/end(id=${leave.id()})}">
+                            <button type="submit" class="small outline secondary"
+                                    th:text="${leave.dates().start().isAfter(todayDate)} ? 'Cancel' : 'End now'">End now</button>
+                        </form>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </article>
+
+    <article>
+        <h2>Add leave</h2>
+        <form method="post" th:action="@{/me/leave}">
+            <div class="grid">
+                <label>From
+                    <input type="date" name="start" required th:value="${todayDate}" th:min="${todayDate}">
+                </label>
+                <label>To (optional, for more than one day)
+                    <input type="date" name="end" th:min="${todayDate}">
+                </label>
+                <label>How much of the day
+                    <select name="part">
+                        <option value="FULL">Whole day</option>
+                        <option value="MORNING">Morning (before 1 pm)</option>
+                        <option value="AFTERNOON">Afternoon (from 1 pm)</option>
+                    </select>
+                </label>
+            </div>
+            <button type="submit">Add leave</button>
+        </form>
+    </article>
+</main>
+</body>
+</html>

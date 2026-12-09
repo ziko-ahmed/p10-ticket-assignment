@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<body>
+<table>
+    <tr>
+        <td th:fragment="edit(leave, action, back)">
+            <details>
+                <summary>Edit</summary>
+                <form method="post" th:action="${action}">
+                    <input th:if="${back != null}" type="hidden" name="back" th:value="${back}">
+                    <label>From
+                        <input type="date" name="start" required th:value="${leave.dates().start()}">
+                    </label>
+                    <label>To
+                        <input type="date" name="end" th:value="${leave.part().name() == 'FULL'} ? ${leave.dates().end()}">
+                    </label>
+                    <label>How much of the day
+                        <select name="part">
+                            <option value="FULL" th:selected="${leave.part().name() == 'FULL'}">Whole day</option>
+                            <option value="MORNING" th:selected="${leave.part().name() == 'MORNING'}">Morning (before 1 pm)</option>
+                            <option value="AFTERNOON" th:selected="${leave.part().name() == 'AFTERNOON'}">Afternoon (from 1 pm)</option>
+                        </select>
+                    </label>
+                    <button type="submit" class="small">Save dates</button>
+                </form>
+            </details>
+        </td>
+    </tr>
+</table>
+</body>
+</html>

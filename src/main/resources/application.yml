@@ -1,0 +1,32 @@
+spring:
+  application:
+    name: ticket-assignment-service
+  config:
+    import: optional:file:.env[.properties]
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/assignments}
+    username: ${DATABASE_USERNAME:assignments}
+    password: ${DATABASE_PASSWORD:assignments}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: none
+  jackson:
+    property-naming-strategy: SNAKE_CASE
+
+server:
+  port: ${PORT:8080}
+
+assignment:
+  timezone: ${TIMEZONE:Asia/Kolkata}
+  main-app-api-key: ${MAIN_APP_API_KEY:}
+  clock-override: ${CLOCK_OVERRIDE:}
+  admin-email: ${ADMIN_EMAIL:}
+  admin-password: ${ADMIN_PASSWORD:}
+  move-tickets-cron: ${MOVE_TICKETS_CRON:0 0 * * * *}
+  escalation-cron: ${ESCALATION_CRON:0 * * * * *}
+  escalate-after-minutes: ${ESCALATE_AFTER_MINUTES:15}
+  midday: ${MIDDAY:13:00}
+  remember-me-key: ${REMEMBER_ME_KEY:}
+  owner-change-webhook-url: ${OWNER_CHANGE_WEBHOOK_URL:}
+  owner-change-webhook-secret: ${OWNER_CHANGE_WEBHOOK_SECRET:}

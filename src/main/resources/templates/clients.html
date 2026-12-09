@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('Clients')}"></head>
+<body>
+<header th:replace="~{layout :: nav('clients')}"></header>
+<main class="container" data-live>
+    <div th:replace="~{layout :: flash}"></div>
+    <hgroup>
+        <h1>Clients</h1>
+        <p>The companies we serve. Each has its agents and its own way of sharing tickets.</p>
+    </hgroup>
+
+    <div th:if="${clients.isEmpty()}" class="empty">No clients yet. Add the first one below.</div>
+    <div class="overflow-auto" th:unless="${clients.isEmpty()}">
+        <table>
+            <thead><tr><th>Client</th><th>ID</th><th>Method</th><th>Agents</th></tr></thead>
+            <tbody>
+            <tr th:each="view : ${clients}">
+                <td><a th:href="@{/ops/clients/{id}(id=${view.client().id()})}"><strong th:text="${view.client().name()}">Acme</strong></a>
+                    <span th:unless="${view.client().active()}" class="tag plain">Deactivated</span></td>
+                <td><code th:text="${view.client().id()}">acme</code></td>
+                <td th:text="${view.client().strategy().label()}">Round-robin</td>
+                <td th:text="${view.members().size()}">3</td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <article>
+        <h2>Add a client</h2>
+        <form th:action="@{/ops/clients}" method="post">
+            <div class="grid">
+                <label>Name
+                    <input name="name" required maxlength="100" placeholder="Acme">
+                </label>
+                <label>ID
+                    <input name="id" required pattern="[a-z0-9][a-z0-9-]{0,39}" placeholder="acme"
+                           aria-describedby="client-id-help">
+                    <small id="client-id-help">Lowercase letters, digits and dashes. The main app sends it.</small>
+                </label>
+                <label>Method
+                    <select name="strategy">
+                        <option th:each="s : ${strategies}" th:value="${s}" th:text="${s.label()}">Round-robin</option>
+                    </select>
+                </label>
+            </div>
+            <button type="submit">Add client</button>
+        </form>
+    </article>
+</main>
+</body>
+</html>

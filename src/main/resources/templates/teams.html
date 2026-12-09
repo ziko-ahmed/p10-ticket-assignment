@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('Teams')}"></head>
+<body>
+<header th:replace="~{layout :: nav('teams')}"></header>
+<main class="container" data-live>
+    <div th:replace="~{layout :: flash}"></div>
+    <hgroup>
+        <h1>Teams</h1>
+        <p>A team is a group that is good at something: claims, refunds, tax, bug fixes. Its agents are specialists in the ticket types it handles, so they get those tickets first at the clients they work for. Its leads (supervisors) hear when those tickets wait or are handed over, and its managers get the escalations. Anyone can be in several teams.</p>
+    </hgroup>
+
+    <div th:if="${teams.isEmpty()}" class="empty">No teams yet. Add the first one below.</div>
+
+    <article th:each="row : ${teams}" th:with="team=${row.team()}">
+        <header>
+            <h2 th:text="${team.name()}">Claims</h2>
+            <small class="push muted" th:text="${row.scope()}">Covers every ticket type, for every client</small>
+        </header>
+        <p>
+            <strong>Leads:</strong>
+            <span th:text="${row.leads().isEmpty()} ? 'none (the managers hear instead)' : ${#strings.listJoin(row.leads().![name()], ', ')}">Sam</span>
+            · <strong>Managers:</strong>
+            <span th:text="${row.managers().isEmpty()} ? 'none (escalations go to every manager)' : ${#strings.listJoin(row.managers().![name()], ', ')}">Mira</span>
+        </p>
+        <p th:if="${row.agents().isEmpty()}" class="muted">No agents in this team yet.</p>
+        <p th:unless="${row.agents().isEmpty()}"><strong>Agents:</strong>
+            <th:block th:each="a, it : ${row.agents()}"><a th:href="@{/ops/agents/{id}(id=${a.id()})}" th:text="${a.name()}">Asha</a><span th:unless="${it.last}">, </span></th:block>
+        </p>
+
+        <details>
+            <summary>Edit</summary>
+            <form method="post" th:action="@{/ops/teams/{id}(id=${team.id()})}">
+                <label>Name <input name="name" required maxlength="100" th:value="${team.name()}"></label>
+                <fieldset>
+                    <legend>Agents</legend>
+                    <div class="checks">
+                        <label th:each="a : ${agents}"><input type="checkbox" name="agentIds" th:value="${a.id()}"
+                               th:checked="${team.has(a.id())}"> <span th:text="${a.name()}">Asha</span></label>
+                    </div>
+                </fieldset>
+                <fieldset>
+                    <legend>Leads <small class="muted">(supervisors)</small></legend>
+                    <div class="checks">
+                        <label th:each="s : ${supervisors}"><input type="checkbox" name="leadIds" th:value="${s.id()}"
+                               th:checked="${team.leadIds().contains(s.id())}"> <span th:text="${s.name()}">Sam</span></label>
+                    </div>
+                </fieldset>
+                <fieldset>
+                    <legend>Managers</legend>
+                    <div class="checks">
+                        <label th:each="m : ${managers}"><input type="checkbox" name="managerIds" th:value="${m.id()}"
+                               th:checked="${team.managerIds().contains(m.id())}"> <span th:text="${m.name()}">Mira</span></label>
+                    </div>
+                </fieldset>
+                <fieldset>
+                    <legend>Ticket types it handles <small class="muted">(its agents become specialists in these; none ticked = a general team)</small></legend>
+                    <div class="checks">
+                        <label th:each="t : ${ticketTypes}"><input type="checkbox" name="ticketTypes" th:value="${t.code()}"
+                               th:checked="${team.ticketTypes().contains(t.code())}"> <span th:text="${t.name()}">Refund</span></label>
+                    </div>
+                </fieldset>
+                <fieldset>
+                    <legend>Clients it hears about <small class="muted">(for alerts only; none ticked = every client)</small></legend>
+                    <div class="checks">
+                        <label th:each="c : ${clients}"><input type="checkbox" name="clientIds" th:value="${c.id()}"
+                               th:checked="${team.clientIds().contains(c.id())}"> <span th:text="${c.name()}">Acme</span></label>
+                    </div>
+                </fieldset>
+                <button type="submit">Save</button>
+            </form>
+            <form th:if="${me.isAdmin()}" method="post" th:action="@{/admin/teams/{id}/delete(id=${team.id()})}">
+                <button type="submit" class="small outline danger">Delete team</button>
+            </form>
+        </details>
+    </article>
+
+    <article>
+        <h2>Add a team</h2>
+        <form method="post" th:action="@{/ops/teams}">
+            <fieldset role="group">
+                <input name="name" required maxlength="100" placeholder="Inquiries" aria-label="Team name">
+                <button type="submit">Add team</button>
+            </fieldset>
+        </form>
+    </article>
+
+    <article th:unless="${noTeam.isEmpty()}">
+        <h2>Agents in no team</h2>
+        <p class="muted">Alerts about these agents go to the managers.</p>
+        <ul>
+            <li th:each="a : ${noTeam}"><a th:href="@{/ops/agents/{id}(id=${a.id()})}" th:text="${a.name()}">Neha</a>
+                <span th:unless="${a.active()}" class="tag plain">Deactivated</span></li>
+        </ul>
+    </article>
+</main>
+</body>
+</html>

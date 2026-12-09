@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<body>
+<!-- Who can take a ticket: the client's own agents first, then everyone else (the log flags those). -->
+<th:block th:fragment="choices(clientId, clientName, exclude)">
+    <optgroup th:label="'Works for ' + ${clientName}">
+        <option th:each="c : ${queue.available()}" th:if="${c.worksFor(clientId) and c.agent().id() != exclude}"
+                th:value="${c.agent().id()}" th:text="${c.agent().name()}">Ravi</option>
+    </optgroup>
+    <optgroup label="Other clients">
+        <option th:each="c : ${queue.available()}" th:if="${!c.worksFor(clientId) and c.agent().id() != exclude}"
+                th:value="${c.agent().id()}" th:text="${c.agent().name()} + ' (outside ' + ${clientName} + ')'">Vikram</option>
+    </optgroup>
+</th:block>
+
+<!-- What a ticket is about: its subject and customer, when the main app sent them. -->
+<p th:fragment="about(ticket)" class="about" th:if="${ticket.subject() != null or ticket.customer() != null}">
+    <strong th:text="${ticket.subject()}">Parcel arrived damaged</strong>
+    <span th:if="${ticket.customer() != null}" class="muted" th:text="${ticket.customer()}">Priya Sharma</span>
+</p>
+</body>
+</html>

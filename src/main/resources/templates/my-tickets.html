@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('My tickets')}"></head>
+<body>
+<header th:replace="~{layout :: nav('my-tickets')}"></header>
+<main class="container wide" data-live>
+    <div th:replace="~{layout :: flash}"></div>
+    <div class="page-head">
+        <div>
+            <h1>My tickets</h1>
+            <p>Drag a card to move it along, or open it for the details, your checklist and notes.
+                Your supervisor and the main app see every change.</p>
+        </div>
+        <p class="board-sum" th:with="urgent=${desk.open().?[ticket().priority().name() == 'URGENT'].size()}">
+            <b th:text="${desk.open().size()}">5</b> open
+            <span th:if="${urgent > 0}" class="tag prio-urgent" th:text="${urgent} + ' urgent'">1 urgent</span>
+        </p>
+    </div>
+
+    <form id="move-form" method="post" th:action="@{/me}" hidden>
+        <input type="hidden" name="status">
+    </form>
+
+    <div class="board">
+        <section th:each="col : ${desk.board()}" class="lane" th:attr="data-lane=${col.status().name()}"
+                 th:classappend="${col.status().name() == 'RESOLVED'} ? 'lane-done' : (${col.status().name() == 'WAITING_ON_CUSTOMER'} ? 'lane-wait' : '')"
+                 th:aria-label="${col.title()}">
+            <header class="lane-head">
+                <span th:text="${col.title()}">Not started</span>
+                <span class="lane-count" th:text="${col.items().size()}">2</span>
+            </header>
+            <p th:if="${col.items().isEmpty()}" class="lane-empty"
+               th:text="${col.status().name() == 'ASSIGNED'} ? 'New tickets land here.' : 'Drop a card here.'">Drop a card here.</p>
+
+            <article th:each="item : ${col.items()}" class="kcard" draggable="true"
+                     th:attr="data-ticket=${item.ticket().id()},data-moves=${item.moves()}"
+                     th:classappend="'prio-edge-' + ${#strings.toLowerCase(item.ticket().priority().name())}">
+                <div class="kcard-top">
+                    <span th:if="${item.ticket().priority().name() == 'URGENT' or item.ticket().priority().name() == 'HIGH'}"
+                          class="tag" th:classappend="'prio-' + ${#strings.toLowerCase(item.ticket().priority().name())}"
+                          th:text="${item.ticket().priority().label()}">Urgent</span>
+                    <span th:if="${item.ticket().priority().name() == 'LOW'}" class="prio-low-text">Low</span>
+                    <span class="kcard-client" th:text="${item.clientName()}">Acme</span>
+                    <span th:if="${item.ticket().status().name() == 'CLOSED'}" class="tag plain push">Closed</span>
+                </div>
+                <a class="kcard-title" th:href="@{/me/tickets/{id}(id=${item.ticket().id()})}"
+                   th:text="${item.ticket().title()}">Parcel arrived damaged</a>
+                <p class="kcard-customer" th:if="${item.ticket().customer() != null}" th:text="${item.ticket().customer()}">Priya Sharma</p>
+                <p th:if="${item.handoverPending()}" class="kcard-flag">Hand-over asked</p>
+                <p th:if="${item.handover() != null and item.handover().status().name() == 'DECLINED' and item.ticket().status().isOpen()}"
+                   class="kcard-flag bad" th:text="'Hand-over declined: ' + ${item.handover().answer() ?: ''}">Hand-over declined</p>
+                <footer class="kcard-foot">
+                    <code th:text="${item.ticket().id()}">ACME-1001</code>
+                    <span th:if="${item.progress().total() > 0}" class="kcard-progress"
+                          th:title="${item.progress().done()} + ' of ' + ${item.progress().total()} + ' sub-tasks done'">
+                        <span class="mini-bar"><span th:style="'width:' + ${100 * item.progress().done() / item.progress().total()} + '%'"></span></span>
+                        <span th:text="${item.progress().done()} + '/' + ${item.progress().total()}">2/4</span>
+                    </span>
+                    <span th:if="${item.notes() > 0}" class="kcard-notes"
+                          th:text="${item.notes() == 1} ? '1 note' : ${item.notes()} + ' notes'">2 notes</span>
+                    <details class="kcard-move push" th:unless="${item.ticket().status().next().isEmpty()}">
+                        <summary th:aria-label="'Move ' + ${item.ticket().id()}">Move</summary>
+                        <div class="kcard-menu">
+                            <form th:each="next : ${item.ticket().status().next()}" method="post"
+                                  th:action="@{/me/tickets/{id}/status(id=${item.ticket().id()})}">
+                                <input type="hidden" name="status" th:value="${next}">
+                                <button type="submit" class="small ghost"
+                                        th:text="${next.name() == 'IN_PROGRESS' and item.ticket().status().name() == 'RESOLVED'} ? 'Reopen' : ${next.action()}">Work on it</button>
+                            </form>
+                        </div>
+                    </details>
+                </footer>
+            </article>
+        </section>
+    </div>
+</main>
+</body>
+</html>

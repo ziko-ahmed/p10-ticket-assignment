@@ -1,0 +1,6 @@
+target/
+docs/
+scripts/
+.env
+.idea/
+.vscode/

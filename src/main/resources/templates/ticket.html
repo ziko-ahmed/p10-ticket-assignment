@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head(${detail.ticket().id()})}"></head>
+<body>
+<header th:replace="~{layout :: nav(${detail.mine()} ? 'my-tickets' : 'dashboard')}"></header>
+<main class="container wide" data-live th:with="t=${detail.ticket()}, page=${base} + '/' + ${detail.ticket().id()}">
+    <div th:replace="~{layout :: flash}"></div>
+    <p class="back">
+        <a th:if="${detail.mine()}" th:href="@{/me}">&larr; My tickets</a>
+        <a th:unless="${detail.mine()}" th:href="@{/ops}">&larr; Dashboard</a>
+    </p>
+
+    <div class="ticket-head">
+        <div class="ticket-tags">
+            <span class="tag" th:classappend="'prio-' + ${#strings.toLowerCase(t.priority().name())}"
+                  th:text="${t.priority().label()} + ' priority'">High priority</span>
+            <span class="tag" th:classappend="${t.status().isStarted()} ? 'ok' : (${t.status().isOpen()} ? 'off' : 'plain')"
+                  th:text="${t.status().label()}">In progress</span>
+            <span class="tag plain" th:text="${detail.clientName()}">Acme</span>
+            <span class="tag plain" th:text="${t.ticketType()}">claim</span>
+        </div>
+        <h1 th:text="${t.title()}">Parcel arrived damaged</h1>
+        <p class="muted"><code th:text="${t.id()}">ACME-1001</code>
+            <span th:if="${t.customer() != null}" th:text="'Customer: ' + ${t.customer()}">Customer: Priya Sharma</span></p>
+    </div>
+
+    <div class="ticket-layout">
+        <div class="ticket-main">
+            <article>
+                <header><strong>Description</strong></header>
+                <p th:if="${t.description() != null and !#strings.isEmpty(t.description())}" class="description"
+                   th:text="${t.description()}">The box was crushed.</p>
+                <p th:unless="${t.description() != null and !#strings.isEmpty(t.description())}" class="muted">
+                    The main app didn't send a description.</p>
+            </article>
+
+            <article>
+                <header>
+                    <strong>Sub-tasks</strong>
+                    <small class="push" th:unless="${detail.subtasks().isEmpty()}"
+                           th:text="${detail.subtasksDone()} + ' of ' + ${detail.subtasks().size()} + ' done'">1 of 3 done</small>
+                </header>
+                <div class="progress" th:unless="${detail.subtasks().isEmpty()}">
+                    <span th:style="'width:' + ${100 * detail.subtasksDone() / detail.subtasks().size()} + '%'"></span>
+                </div>
+                <p th:if="${detail.subtasks().isEmpty()}" class="muted"
+                   th:text="${detail.mine()} ? 'Break the work into steps, and tick them off as you go.' : 'No sub-tasks yet.'">No sub-tasks yet.</p>
+                <ul class="checklist" th:unless="${detail.subtasks().isEmpty()}">
+                    <li th:each="s : ${detail.subtasks()}" th:classappend="${s.done()} ? 'done'">
+                        <form th:if="${detail.mine() and t.status().isOpen()}" method="post"
+                              th:action="@{/me/subtasks/{id}/toggle(id=${s.id()})}" class="check-form">
+                            <input type="hidden" name="ticketId" th:value="${t.id()}">
+                            <button type="submit" class="check" th:aria-pressed="${s.done()}"
+                                    th:title="${s.done()} ? 'Mark as not done' : 'Mark as done'">
+                                <span class="box" aria-hidden="true"></span>
+                                <span class="check-title" th:text="${s.title()}">Call the courier</span>
+                            </button>
+                        </form>
+                        <span th:unless="${detail.mine() and t.status().isOpen()}" class="check static">
+                            <span class="box" aria-hidden="true"></span>
+                            <span class="check-title" th:text="${s.title()}">Call the courier</span>
+                        </span>
+                        <form th:if="${detail.mine() and t.status().isOpen()}" method="post"
+                              th:action="@{/me/subtasks/{id}/remove(id=${s.id()})}" class="remove-form">
+                            <input type="hidden" name="ticketId" th:value="${t.id()}">
+                            <button type="submit" class="ghost small" th:aria-label="'Remove ' + ${s.title()}">Remove</button>
+                        </form>
+                    </li>
+                </ul>
+                <form th:if="${detail.mine() and t.status().isOpen()}" method="post"
+                      th:action="@{/me/tickets/{id}/subtasks(id=${t.id()})}">
+                    <div role="group">
+                        <input name="title" required maxlength="200" placeholder="Add a sub-task, e.g. Call the courier"
+                               aria-label="New sub-task">
+                        <button type="submit" class="small">Add</button>
+                    </div>
+                </form>
+            </article>
+
+            <article>
+                <header>
+                    <strong>Notes</strong>
+                    <small class="push" th:text="${detail.mine()} ? 'Your supervisor sees these' : 'The agent sees these'">Your supervisor sees these</small>
+                </header>
+                <p th:if="${detail.notes().isEmpty()}" class="muted">No notes yet.</p>
+                <ol class="notes-thread" th:unless="${detail.notes().isEmpty()}">
+                    <li th:each="n : ${detail.notes()}" th:classappend="${n.authorRole() == 'Agent'} ? 'from-agent' : 'from-lead'">
+                        <span class="avatar small" th:classappend="${n.authorRole() == 'Agent'} ? '' : 'off'"
+                              th:text="${#strings.substring(n.authorName(), 0, 1)}" aria-hidden="true">S</span>
+                        <div>
+                            <p class="note-meta"><strong th:text="${n.authorName()}">Sam</strong>
+                                <span th:text="${n.authorRole()}">Supervisor</span>
+                                <time th:text="${#temporals.format(n.createdAt().atZone(zone), 'd MMM, HH:mm')}">8 Dec, 11:02</time></p>
+                            <p class="note-body" th:text="${n.body()}">Offer a replacement.</p>
+                        </div>
+                    </li>
+                </ol>
+                <form method="post" th:action="@{${page} + '/notes'}">
+                    <div role="group">
+                        <input name="body" required maxlength="2000" placeholder="Write a note" aria-label="New note">
+                        <button type="submit" class="small outline">Add note</button>
+                    </div>
+                </form>
+            </article>
+        </div>
+
+        <aside class="ticket-side">
+            <article th:if="${detail.mine() and !t.status().next().isEmpty()}">
+                <header><strong>Move it along</strong></header>
+                <div class="stack">
+                    <form th:each="next : ${t.status().next()}" method="post"
+                          th:action="@{/me/tickets/{id}/status(id=${t.id()})}">
+                        <input type="hidden" name="status" th:value="${next}">
+                        <input type="hidden" name="back" th:value="${page}">
+                        <button type="submit" class="small" th:classappend="${next.name() == 'RESOLVED'} ? '' : 'outline'"
+                                th:text="${next.name() == 'IN_PROGRESS' and t.status().name() == 'RESOLVED'} ? 'Reopen' : ${next.action()}">Work on it</button>
+                    </form>
+                </div>
+            </article>
+
+            <article>
+                <header><strong>Priority</strong></header>
+                <form th:if="${t.status().isOpen()}" method="post" th:action="@{${page} + '/priority'}">
+                    <div role="group">
+                        <select name="priority" aria-label="Priority">
+                            <option th:each="p : ${priorities}" th:value="${p}" th:text="${p.label()}"
+                                    th:selected="${p == t.priority()}">Normal</option>
+                        </select>
+                        <button type="submit" class="small outline">Save</button>
+                    </div>
+                </form>
+                <p th:unless="${t.status().isOpen()}" th:text="${t.priority().label()}">Normal</p>
+                <p class="muted small-print">Sorts the board. It never changes who gets the ticket.</p>
+            </article>
+
+            <article>
+                <header><strong>Who has it</strong></header>
+                <p th:if="${detail.ownerName() != null}" class="person">
+                    <span class="avatar small" th:text="${#strings.substring(detail.ownerName(), 0, 1)}" aria-hidden="true">A</span>
+                    <span th:text="${detail.mine()} ? 'You' : ${detail.ownerName()}">Asha</span>
+                </p>
+                <p th:if="${detail.ownerName() == null}" class="muted">Nobody yet: it waits in the Queue.</p>
+                <p class="reason muted" th:unless="${#strings.isEmpty(detail.reason())}" th:text="'Why: ' + ${detail.reason()}">Why: round_robin</p>
+            </article>
+
+            <article th:if="${detail.canAskHandover() or (detail.handover() != null and detail.handover().status().name() != 'CLOSED')}">
+                <header><strong>Hand-over</strong></header>
+                <p th:if="${detail.handover() != null and detail.handover().status().name() != 'CLOSED'}" class="handover">
+                    <span class="tag" th:classappend="${detail.handover().pending()} ? 'off' : (${detail.handover().status().name() == 'DECLINED'} ? 'bad' : 'ok')"
+                          th:text="'Hand-over: ' + ${detail.handover().status().label()}">Hand-over: Declined</span>
+                    <span th:if="${detail.handover().answer() != null}" th:text="${detail.handover().answer()}">Please finish it first</span>
+                </p>
+                <form th:if="${detail.canAskHandover()}" method="post" th:action="@{/me/tickets/{id}/handover(id=${t.id()})}">
+                    <input type="hidden" name="back" th:value="${page}">
+                    <label>Can't finish it? Ask your supervisor to give it to someone else.
+                        <input name="reason" required maxlength="500" placeholder="Why (your supervisor sees this)">
+                    </label>
+                    <button type="submit" class="small outline secondary">Ask to hand it over</button>
+                </form>
+            </article>
+        </aside>
+    </div>
+</main>
+</body>
+</html>

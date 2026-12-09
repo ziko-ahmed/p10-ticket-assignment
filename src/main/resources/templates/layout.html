@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:fragment="head(title)">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="${title} + ' · Ticket Assignment'">Ticket Assignment</title>
+    <link rel="stylesheet" th:href="@{/app.css}">
+    <script th:src="@{/app.js}" defer></script>
+</head>
+<body>
+
+<a th:fragment="brand" th:href="@{/}" class="brand">
+    <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M2 4h4l4 8h4"/><path d="M2 12h4l1.5-3"/><path d="M12 10l2 2-2 2"/>
+        </svg>
+    </span>
+    <span class="brand-text">Ticket Assignment</span>
+</a>
+
+<aside th:fragment="nav(page)" class="sidebar">
+    <a th:replace="~{layout :: brand}"></a>
+
+    <ul class="menu" th:if="${me != null and me.isAgent()}">
+        <li><a th:href="@{/me}" th:classappend="${page == 'my-tickets'} ? 'active'">My tickets</a></li>
+        <li><a th:href="@{/me/leave}" th:classappend="${page == 'my-leave'} ? 'active'">My leave</a></li>
+    </ul>
+
+    <th:block th:unless="${me != null and me.isAgent()}">
+        <ul class="menu">
+            <li><a th:href="@{/ops}" th:classappend="${page == 'dashboard'} ? 'active'">Dashboard</a></li>
+            <li><a th:href="@{/ops/board}" th:classappend="${page == 'board'} ? 'active'">Board</a></li>
+            <li>
+                <a th:href="@{/ops/queue}" th:classappend="${page == 'queue'} ? 'active'">Queue
+                    <span th:if="${unread > 0}" class="count" th:text="${unread}">2</span></a>
+            </li>
+            <li><a th:href="@{/ops/clients}" th:classappend="${page == 'clients'} ? 'active'">Clients</a></li>
+            <li><a th:href="@{/ops/agents}" th:classappend="${page == 'agents'} ? 'active'">Agents</a></li>
+            <li><a th:href="@{/ops/teams}" th:classappend="${page == 'teams'} ? 'active'">Teams</a></li>
+            <li><a th:href="@{/ops/assignments}" th:classappend="${page == 'assignments'} ? 'active'">Assignments</a></li>
+            <li><a th:href="@{/ops/try}" th:classappend="${page == 'try'} ? 'active'">Try it</a></li>
+        </ul>
+        <th:block th:if="${me != null and me.isAdmin()}">
+            <p class="menu-label">Manager</p>
+            <ul class="menu">
+                <li><a th:href="@{/admin/rules}" th:classappend="${page == 'rules'} ? 'active'">Rules</a></li>
+                <li><a th:href="@{/admin/users}" th:classappend="${page == 'users'} ? 'active'">Users</a></li>
+            </ul>
+        </th:block>
+    </th:block>
+
+    <div class="me" th:if="${me != null}">
+        <span class="avatar small off" th:text="${#strings.substring(me.name(), 0, 1)}" aria-hidden="true">O</span>
+        <span class="me-text">
+            <span class="me-name" th:text="${me.name()}">Olivia</span>
+            <span class="me-role" th:text="${me.role().label()}">Supervisor</span>
+        </span>
+        <form th:action="@{/logout}" method="post">
+            <button type="submit" class="ghost small" th:title="'Sign out ' + ${me.name()}">Sign out</button>
+        </form>
+    </div>
+</aside>
+
+<div th:fragment="flash" class="flash">
+    <p th:if="${notice}" class="notice" role="status" th:text="${notice}">Saved</p>
+    <p th:if="${error}" class="problem" role="alert" th:text="${error}">Something went wrong</p>
+</div>
+
+</body>
+</html>

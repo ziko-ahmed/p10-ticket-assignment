@@ -1,0 +1,65 @@
+add a dahsboard/supervisor who can view everything, like which tickets are assigned to who, who is on leave etc.
+add a heirarchy 
+keep a total of 3 clients and 4 agents and use all 2 types of assignment techniques
+and what all can be there in this? lets brainstorm
+
+in the agent side make the UI a kanban board, add description, subject, priority, sub-tasks, anol but our primary goal is to work on the given problem statement and later we can do these
+below is the main problem statement for you just in case
+Intern Project P-10: Assigning Claim Tickets to the Right Agent
+Problem statement
+How this works today
+Our product creates tickets, mostly claim tickets, for each client company we serve. Each ticket goes to a customer support (CSR) agent. The list of agents is fixed in the code, and tickets are handed out in turn: agent 1, agent 2, agent 3, then back to agent 1.
+What goes wrong today
+Leave isn't known. Neha is on leave today, but the system doesn't know, so tickets keep going to her. Someone notices hours later and moves them by hand. This happens almost every week.
+Fast work is punished. Ops says Ravi clears his tickets fastest and ends up with more work. Fast agents have no reason to stay fast.
+Every change needs an engineer. Adding a new agent, or moving an agent to another client, means changing code and deploying it.
+The logic is spread out. How tickets get assigned is buried inside the main app. Changing it is risky.
+The made-up setup
+Client Acme has agents Asha, Ravi and Neha.
+Client Globex has agents Vikram and Asha. Asha works for both clients.
+What we're aiming for
+A separate assignment service. The main app tells it which client a ticket is for, and the service answers which agent should get the ticket. Ops can add agents, mark leave and choose how each client's tickets are split, all without an engineer. The main app shouldn't need to know how the decision is made.
+Expected output
+Ops can add agents for each client, remove them, and mark them as on leave for a date or a date range.
+The main app calls the service with a client and gets back the agent who should get the ticket.
+Agents on leave never get tickets.
+Two ways of choosing an agent:
+round-robin
+one more that you design and can justify
+Ops can choose which way each client uses and change it later.
+Every assignment is recorded: which ticket, which agent, when, and why that agent.
+A small script or screen that stands in for the main app, so you can send it tickets and show the results.
+Everything is saved: the data is still there after the service restarts.
+A one-page note covering:
+how your second method works
+why you chose it
+what you assumed
+what you'd build next
+Demo check
+Send 6 Acme tickets. They're shared between Asha, Ravi and Neha.
+Mark Neha on leave for today. The next Acme tickets go only to Asha and Ravi.
+Neha's leave ends. She gets tickets again.
+Mark Asha on leave. Globex tickets all go to Vikram, and Acme tickets go to Ravi and Neha.
+Switch Acme to your second method. Explain why the next few tickets went where they did.
+Mark every Globex agent on leave and send a Globex ticket. The service responds clearly instead of failing or picking someone anyway.
+Restart the service. The next round-robin ticket goes to the right person, not back to the start of the list.
+Stretch goals (only if done early)
+Mark a half-day or partial leave, or working hours.
+A view of tickets assigned per agent per day.
+Ground rules
+You can use AI tools while building. The finished service must not depend on any AI service to run.
+The requirements are not complete on purpose. If something is unclear, ask. If you have to make an assumption, write it down in your note.
+
+
+we shud be able to add and remove agents from a client, like the usual CRUD, same goes for agent, teams, managers and their teams, etc
+
+
+
+there shud be multiple agenst in a client which can handle multiple types of tickets, some might be specialists in some types and might be generalists in others, same goes for managers and their teams, etc
+we can have different ticket types like refund, claim, inquiry, etc and there can be different teams for each ticket type and different agents for each team and different managers for each team etc
+
+leave management system shud be there for agents, managers and their teams, and it shud be able to handle half-day leaves, full-day leaves, etc and it shud be able to handle ticket distribution for agents on leave or partial leave etc
+
+like in any normal org we can have multiple managers and multiple teams and multiple agents in each team and the managers can be part of multiple teams and teams can have multiple agents and agents can be part of multiple teams etc
+
+

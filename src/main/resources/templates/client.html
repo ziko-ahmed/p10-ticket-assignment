@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head(${view.client().name()})}"></head>
+<body>
+<header th:replace="~{layout :: nav('clients')}"></header>
+<main class="container" data-live>
+    <div th:replace="~{layout :: flash}"></div>
+    <hgroup>
+        <h1 th:text="${view.client().name()}">Acme</h1>
+        <p>The main app sends this client as <code th:text="${view.client().id()}">acme</code>
+            <span th:unless="${view.client().active()}" class="tag plain">Deactivated</span></p>
+    </hgroup>
+
+    <article>
+        <h2>Name</h2>
+        <form method="post" th:action="@{/ops/clients/{id}/name(id=${view.client().id()})}">
+            <fieldset role="group">
+                <input name="name" required maxlength="100" aria-label="Name" th:value="${view.client().name()}">
+                <button type="submit">Rename</button>
+            </fieldset>
+        </form>
+    </article>
+
+    <article>
+        <h2>How tickets are shared</h2>
+        <form th:action="@{/ops/clients/{id}/strategy(id=${view.client().id()})}" method="post">
+            <fieldset role="group">
+                <select name="strategy" aria-label="Method">
+                    <option th:each="s : ${strategies}" th:value="${s}" th:text="${s.label()}"
+                            th:selected="${s == view.client().strategy()}">Round-robin</option>
+                </select>
+                <button type="submit">Save</button>
+            </fieldset>
+        </form>
+        <small class="muted">
+            <strong>Round-robin:</strong> each available agent in turn, in the order below.
+            <strong>Least loaded today:</strong> whoever has the least work today across all their clients.
+        </small>
+    </article>
+
+    <article th:if="${view.client().active()}">
+        <h2>Who gets the next ticket?</h2>
+        <p class="muted">A look ahead: nothing is assigned or logged.</p>
+        <form method="get" th:action="@{/ops/clients/{id}(id=${view.client().id()})}">
+            <fieldset role="group">
+                <select name="preview" aria-label="Ticket type">
+                    <option th:each="t : ${ticketTypes}" th:value="${t.code()}" th:text="${t.name()}"
+                            th:selected="${next != null and next.ticketType().code() == t.code()}">Claim</option>
+                </select>
+                <button type="submit">Show</button>
+            </fieldset>
+        </form>
+        <th:block th:if="${next != null}">
+            <p><strong th:text="${next.agentName() != null} ? ${next.agentName()} : 'Nobody: it would wait in the Queue'">Ravi</strong></p>
+            <p class="reason" th:text="${next.reason()}">round_robin: next in the rotation after Asha</p>
+        </th:block>
+    </article>
+
+    <article>
+        <h2>Agents</h2>
+        <p th:if="${view.members().isEmpty()}" class="muted">Nobody works for this client yet, so its tickets can't be assigned.</p>
+        <div class="overflow-auto" th:unless="${view.members().isEmpty()}">
+            <table>
+                <thead><tr><th>Order</th><th>Agent</th><th>Handles</th><th></th></tr></thead>
+                <tbody>
+                <tr th:each="m, row : ${view.members()}">
+                    <td th:text="${row.count}">1</td>
+                    <td><a class="person" th:href="@{/ops/agents/{id}(id=${m.agent().id()})}"><span class="avatar small" th:text="${#strings.substring(m.agent().name(), 0, 1)}" aria-hidden="true">A</span><span class="person-name" th:text="${m.agent().name()}">Asha</span></a></td>
+                    <td><span th:text="${m.agent().ticketTypes().isEmpty()} ? 'Every type' : ${#strings.setJoin(m.agent().ticketTypes(), ', ')}">Every type</span>
+                        <span th:unless="${m.agent().specialties().isEmpty()}" class="muted" th:text="'· specialist: ' + ${#strings.setJoin(m.agent().specialties(), ', ')}">· specialist: refund</span></td>
+                    <td class="actions">
+                        <form method="post" th:action="@{/ops/clients/{c}/members/{a}/remove(c=${view.client().id()},a=${m.agent().id()})}"
+                              onsubmit="return confirm('Remove this agent from the client? Their not-started tickets for it move to someone else.')">
+                            <button type="submit" class="small outline secondary">Remove</button>
+                        </form>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <form th:if="${view.client().active() and !addable.isEmpty()}" method="post" th:action="@{/ops/clients/{id}/members(id=${view.client().id()})}">
+            <fieldset role="group">
+                <select name="agentId" aria-label="Agent to add" required>
+                    <option th:each="a : ${addable}" th:value="${a.id()}" th:text="${a.name()}">Ravi</option>
+                </select>
+                <button type="submit">Add agent</button>
+            </fieldset>
+        </form>
+        <p th:if="${addable.isEmpty()}" class="muted">
+            Every active agent already works for this client. <a th:href="@{/ops/agents}">Add a new agent</a>.
+        </p>
+    </article>
+
+    <article th:if="${me.isAdmin()}">
+        <h2>Remove this client</h2>
+        <p class="muted">Deactivating keeps its history and stops new tickets; it needs every ticket finished. Deleting is only for a client that never had a ticket.</p>
+        <div class="row-actions">
+            <form th:if="${view.client().active()}" method="post" th:action="@{/admin/clients/{id}/deactivate(id=${view.client().id()})}"
+                  onsubmit="return confirm('Deactivate this client?')">
+                <button type="submit" class="small outline secondary">Deactivate</button>
+            </form>
+            <form th:unless="${view.client().active()}" method="post" th:action="@{/admin/clients/{id}/reactivate(id=${view.client().id()})}">
+                <button type="submit" class="small">Reactivate</button>
+            </form>
+            <form th:if="${canDelete}" method="post" th:action="@{/admin/clients/{id}/delete(id=${view.client().id()})}"
+                  onsubmit="return confirm('Delete this client for good?')">
+                <button type="submit" class="small outline danger">Delete</button>
+            </form>
+        </div>
+    </article>
+</main>
+</body>
+</html>

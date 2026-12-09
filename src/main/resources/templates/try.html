@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('Try it')}"></head>
+<body>
+<header th:replace="~{layout :: nav('try')}"></header>
+<main class="container">
+    <div th:replace="~{layout :: flash}"></div>
+    <hgroup>
+        <h1>Try it</h1>
+        <p>Send tickets the way the main app would, and see who gets each one and why. Leave the subject and customer empty to send realistic samples.</p>
+    </hgroup>
+
+    <div th:if="${clients.isEmpty()}" class="empty">Add a client with agents first.</div>
+    <form th:unless="${clients.isEmpty()}" method="post" th:action="@{/ops/try}" class="filters">
+            <label>Client
+                <select name="client" required>
+                    <option th:each="view : ${clients}" th:value="${view.client().id()}" th:text="${view.client().name()}"
+                            th:selected="${sent != null and sent['client'] == view.client().id()}">Acme</option>
+                </select>
+            </label>
+            <label>Ticket type
+                <select name="ticketType" required>
+                    <option th:each="t : ${ticketTypes}" th:value="${t.code()}" th:text="${t.name()}"
+                            th:selected="${sent != null and sent['ticketType'] == t.code()}">Claim</option>
+                </select>
+            </label>
+            <label>Subject (optional)
+                <input name="subject" maxlength="200" placeholder="Parcel arrived damaged">
+            </label>
+            <label>Customer (optional)
+                <input name="customer" maxlength="100" placeholder="Priya Sharma">
+            </label>
+            <label>How many
+                <input type="number" name="count" min="1" max="20" required
+                       th:value="${sent != null} ? ${sent['count']} : 1">
+            </label>
+        <button type="submit">Send tickets</button>
+    </form>
+
+    <article th:if="${results != null}">
+        <h2>What happened</h2>
+        <div class="overflow-auto">
+            <table>
+                <thead><tr><th>Ticket</th><th>About</th><th>Agent</th><th>Why</th></tr></thead>
+                <tbody>
+                <tr th:each="r : ${results}">
+                    <td><code th:text="${r.ticketId()}">ACME-1001</code></td>
+                    <td><strong th:text="${r.subject()}">Parcel arrived damaged</strong><br><small th:text="${r.customer()}">Priya Sharma</small></td>
+                    <td>
+                        <span th:if="${r.agent() != null}" class="cell-person"><span class="avatar small" th:text="${#strings.substring(r.agent(), 0, 1)}" aria-hidden="true">A</span><strong th:text="${r.agent()}">Asha</strong></span>
+                        <span th:if="${r.agent() == null}" class="tag bad">Nobody</span>
+                    </td>
+                    <td class="reason" th:text="${r.reason()}">round_robin: first in the rotation</td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </article>
+</main>
+</body>
+</html>

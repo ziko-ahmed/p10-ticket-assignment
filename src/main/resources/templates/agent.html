@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head(${agent.name()})}"></head>
+<body>
+<header th:replace="~{layout :: nav('agents')}"></header>
+<main class="container" data-live>
+    <div th:replace="~{layout :: flash}"></div>
+    <hgroup>
+        <h1 class="person"><span class="avatar" th:classappend="${agent.active()} ? '' : 'off'" th:text="${#strings.substring(agent.name(), 0, 1)}" aria-hidden="true">A</span><span th:text="${agent.name()}">Asha</span></h1>
+        <p>
+            Agent ID <code th:text="${agent.id()}">asha</code>
+            <span th:unless="${agent.active()}" class="tag plain">Deactivated</span>
+        </p>
+    </hgroup>
+
+    <div class="grid">
+        <article>
+            <h2>Leave</h2>
+            <p class="muted">Leave applies to every client they work for. They get no tickets on those days.</p>
+            <p th:if="${leaves.isEmpty()}">No leave coming up.</p>
+            <div class="overflow-auto" th:unless="${leaves.isEmpty()}">
+                <table>
+                    <thead><tr><th>Dates</th><th></th><th></th></tr></thead>
+                    <tbody>
+                    <tr th:each="leave : ${leaves}">
+                        <td th:text="${leave.label()}">07 Dec</td>
+                        <td th:replace="~{leave-edit :: edit(${leave}, @{/ops/leaves/{id}(id=${leave.id()})}, '/ops/agents/' + ${agent.id()})}"></td>
+                        <td class="actions">
+                            <form method="post" th:action="@{/ops/leaves/{id}/end(id=${leave.id()})}">
+                                <input type="hidden" name="back" th:value="'/ops/agents/' + ${agent.id()}">
+                                <button type="submit" class="small outline secondary"
+                                        th:text="${leave.dates().start().isAfter(todayDate)} ? 'Cancel' : 'End now'">End now</button>
+                            </form>
+                        </td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+            <p th:unless="${lastIn.isEmpty()}" class="problem"
+               th:text="${agent.name()} + ' is the last one in today for ' + ${#strings.listJoin(lastIn, ', ')} + '. Leave today means new tickets there wait in the Queue.'">
+                Vikram is the last one in today for Globex.
+            </p>
+            <p class="muted">Leave that starts today also moves their not-started tickets to someone else now.</p>
+            <form method="post" th:action="@{/ops/agents/{id}/leaves(id=${agent.id()})}">
+                <input type="hidden" name="back" th:value="'/ops/agents/' + ${agent.id()}">
+                <div class="grid">
+                    <label>From
+                        <input type="date" name="start" required th:value="${todayDate}" th:min="${todayDate}">
+                    </label>
+                    <label>To (optional)
+                        <input type="date" name="end" th:min="${todayDate}">
+                    </label>
+                    <label>How much of the day
+                        <select name="part">
+                            <option value="FULL">Whole day</option>
+                            <option value="MORNING">Morning (before 1 pm)</option>
+                            <option value="AFTERNOON">Afternoon (from 1 pm)</option>
+                        </select>
+                    </label>
+                </div>
+                <button type="submit">Add leave</button>
+            </form>
+        </article>
+
+        <article>
+            <h2>Works for</h2>
+            <p th:if="${worksFor.isEmpty()}" class="muted">No clients yet, so they get no tickets.</p>
+            <div class="overflow-auto" th:unless="${worksFor.isEmpty()}">
+                <table>
+                    <tbody>
+                    <tr th:each="c : ${worksFor}">
+                        <td><a th:href="@{/ops/clients/{id}(id=${c.id()})}" th:text="${c.name()}">Acme</a></td>
+                        <td class="actions">
+                            <form method="post" th:action="@{/ops/agents/{a}/clients/{c}/remove(a=${agent.id()},c=${c.id()})}"
+                                  onsubmit="return confirm('Remove them from this client? Their not-started tickets for it move to someone else.')">
+                                <button type="submit" class="small outline secondary">Remove</button>
+                            </form>
+                        </td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+            <form th:if="${agent.active() and !joinable.isEmpty()}" method="post" th:action="@{/ops/agents/{id}/clients(id=${agent.id()})}">
+                <fieldset role="group">
+                    <select name="clientId" aria-label="Client to add" required>
+                        <option th:each="c : ${joinable}" th:value="${c.id()}" th:text="${c.name()}">Globex</option>
+                    </select>
+                    <button type="submit">Add to client</button>
+                </fieldset>
+            </form>
+            <p><a th:href="@{/ops} + '#' + ${agent.id()}">See their tickets</a>.</p>
+        </article>
+    </div>
+
+    <article>
+        <h2>Ticket types</h2>
+        <p class="muted">Specialist comes from their teams: a member of the Refunds team gets refunds before anyone else. For other types, choose whether they help out as a generalist.</p>
+        <form method="post" th:action="@{/ops/agents/{id}/skills(id=${agent.id()})}">
+            <table>
+                <tbody>
+                <tr th:each="t : ${ticketTypes}">
+                    <td th:text="${t.name()}">Refund</td>
+                    <td th:if="${agent.specialistIn(t.code())}"><span class="tag">Specialist</span>
+                        <span class="muted" th:text="'via ' + ${#strings.listJoin(teamsFor.get(t.code()), ', ')}">via Refunds</span></td>
+                    <td th:unless="${agent.specialistIn(t.code())}">
+                        <select th:name="'skill.' + ${t.code()}" th:attr="aria-label=${t.name()}">
+                            <option value="HANDLES" th:selected="${agent.handles(t.code())}">Helps out (generalist)</option>
+                            <option value="NO" th:selected="${!agent.handles(t.code())}">Doesn't handle</option>
+                        </select>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+            <button type="submit">Save</button>
+        </form>
+    </article>
+
+    <article>
+        <h2>Teams</h2>
+        <p class="muted">They're specialists in what their teams handle. Their teams' leads hear first when they ask to hand a ticket over, or when a ticket for one of their clients is waiting. With no team, the managers hear.</p>
+        <form th:unless="${teams.isEmpty()}" method="post" th:action="@{/ops/agents/{id}/teams(id=${agent.id()})}">
+            <div class="checks">
+                <label th:each="t : ${teams}">
+                    <input type="checkbox" name="teamIds" th:value="${t.id()}" th:checked="${t.has(agent.id())}">
+                    <span th:text="${t.name()}">Claims</span>
+                </label>
+            </div>
+            <button type="submit">Save</button>
+        </form>
+        <p th:if="${teams.isEmpty()}" class="muted">No teams yet. <a th:href="@{/ops/teams}">Add one on Teams</a>.</p>
+    </article>
+
+    <article>
+        <h2>Details</h2>
+        <form method="post" th:action="@{/ops/agents/{id}(id=${agent.id()})}">
+            <div class="grid">
+                <label>Name
+                    <input name="name" required maxlength="100" th:value="${agent.name()}">
+                </label>
+                <label>Email
+                    <input name="email" type="email" maxlength="200" th:value="${agent.email()}">
+                </label>
+            </div>
+            <button type="submit">Save</button>
+        </form>
+    </article>
+
+    <article th:if="${me.isAdmin()}">
+        <h2>Remove this agent</h2>
+        <p class="muted">Deactivating stops their tickets from every client and moves the not-started ones; started ones must be re-assigned or finished first. Deleting is only for someone who never had a ticket and has no login.</p>
+        <div class="row-actions">
+            <form th:if="${agent.active()}" method="post" th:action="@{/admin/agents/{id}/deactivate(id=${agent.id()})}"
+                  onsubmit="return confirm('Deactivate this agent?')">
+                <button type="submit" class="small outline secondary">Deactivate</button>
+            </form>
+            <form th:unless="${agent.active()}" method="post" th:action="@{/admin/agents/{id}/reactivate(id=${agent.id()})}">
+                <button type="submit" class="small">Reactivate</button>
+            </form>
+            <form th:if="${canDelete}" method="post" th:action="@{/admin/agents/{id}/delete(id=${agent.id()})}"
+                  onsubmit="return confirm('Delete this agent for good?')">
+                <button type="submit" class="small outline danger">Delete</button>
+            </form>
+        </div>
+    </article>
+</main>
+</body>
+</html>

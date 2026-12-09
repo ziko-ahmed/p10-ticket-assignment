@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('Queue')}"></head>
+<body>
+<header th:replace="~{layout :: nav('queue')}"></header>
+<main class="container" data-live>
+    <div th:replace="~{layout :: flash}"></div>
+    <hgroup>
+        <h1>Queue</h1>
+        <p>Tickets nobody could take, and agents asking to hand a ticket over. Only people who are in today can be picked. <span th:text="'Anything left for ' + ${escalateAfter} + ' goes to the manager.'">Anything left for 15 minutes goes to the manager.</span></p>
+    </hgroup>
+
+    <article th:unless="${queue.notifications().isEmpty()}">
+        <header>
+            <strong>Notifications</strong>
+            <form th:if="${unread > 0}" method="post" th:action="@{/ops/queue/notifications/read}" class="inline push">
+                <button type="submit" class="ghost small">Mark all as read</button>
+            </form>
+        </header>
+        <ul class="notifications">
+            <li th:each="n : ${queue.notifications()}" th:classappend="${n.read()} ? 'read' : 'unread'"
+                th:text="${n.message()}">T-9 for Globex is waiting in the Queue</li>
+        </ul>
+    </article>
+
+    <h2 class="section">Waiting for someone <small th:unless="${queue.waiting().isEmpty()}" th:text="${queue.waiting().size()}">3</small></h2>
+    <div th:if="${queue.waiting().isEmpty()}" class="empty">Nothing waiting. Every ticket found someone.</div>
+    <div class="cards" th:unless="${queue.waiting().isEmpty()}">
+        <article th:each="w : ${queue.waiting()}">
+            <header>
+                <code th:text="${w.ticket().id()}">T-9</code>
+                <strong th:text="${w.clientName()}">Globex</strong>
+                <small th:text="${w.ticket().ticketType()}">claim</small>
+                <span th:if="${w.overdue()}" class="tag dot bad push" title="Waiting too long, so the manager was told">Escalated</span>
+                <span th:class="${w.overdue()} ? 'tag dot bad' : 'tag dot bad push'">Nobody available</span>
+            </header>
+            <p th:replace="~{queue-parts :: about(${w.ticket()})}"></p>
+            <form method="post" th:action="@{/ops/queue/tickets/{id}/assign(id=${w.ticket().id()})}">
+                <div role="group">
+                    <select name="agentId" required aria-label="Give it to">
+                        <option value="">Give it to…</option>
+                        <th:block th:replace="~{queue-parts :: choices(${w.ticket().clientId()}, ${w.clientName()}, null)}"></th:block>
+                    </select>
+                    <button type="submit">Assign</button>
+                </div>
+            </form>
+        </article>
+    </div>
+
+    <h2 class="section">Hand-over requests <small th:unless="${queue.handovers().isEmpty()}" th:text="${queue.handovers().size()}">1</small></h2>
+    <div th:if="${queue.handovers().isEmpty()}" class="empty">No requests.</div>
+    <div class="cards" th:unless="${queue.handovers().isEmpty()}">
+        <article th:each="h : ${queue.handovers()}">
+            <header>
+                <code th:text="${h.ticket().id()}">T-4</code>
+                <strong th:text="${h.clientName()}">Acme</strong>
+                <span th:if="${h.overdue()}" class="tag dot bad push" title="Waiting too long, so the manager was told">Escalated</span>
+                <span th:class="${h.overdue()} ? 'tag ok' : 'tag ok push'" th:text="${h.ticket().status().label()}">In progress</span>
+            </header>
+            <p th:replace="~{queue-parts :: about(${h.ticket()})}"></p>
+            <p class="person">
+                <span class="avatar small" th:text="${#strings.substring(h.agentName(), 0, 1)}" aria-hidden="true">N</span>
+                <span><strong th:text="${h.agentName()}">Neha</strong> asks: <span th:text="${h.request().reason()}">Going on leave tomorrow</span></span>
+            </p>
+            <form method="post" th:action="@{/ops/queue/handovers/{id}/approve(id=${h.request().id()})}">
+                <input type="hidden" name="ticketId" th:value="${h.ticket().id()}">
+                <div role="group">
+                    <select name="agentId" aria-label="Give it to">
+                        <option value="">Let the client's method pick</option>
+                        <th:block th:replace="~{queue-parts :: choices(${h.ticket().clientId()}, ${h.clientName()}, ${h.request().agentId()})}"></th:block>
+                    </select>
+                    <button type="submit">Approve</button>
+                </div>
+            </form>
+            <details>
+                <summary>Decline</summary>
+                <form method="post" th:action="@{/ops/queue/handovers/{id}/decline(id=${h.request().id()})}">
+                    <div role="group">
+                        <input name="answer" maxlength="500" placeholder="Why not (the agent sees this)" aria-label="Why not">
+                        <button type="submit" class="secondary">Decline</button>
+                    </div>
+                </form>
+            </details>
+        </article>
+    </div>
+
+    <p class="muted">Looking for someone's tickets, or need to re-assign one because they're suddenly off sick?
+        Open the <a th:href="@{/ops}">Dashboard</a>.</p>
+</main>
+</body>
+</html>

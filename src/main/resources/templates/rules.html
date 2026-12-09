@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('Rules')}"></head>
+<body>
+<header th:replace="~{layout :: nav('rules')}"></header>
+<main class="container">
+    <div th:replace="~{layout :: flash}"></div>
+    <hgroup>
+        <h1>Rules</h1>
+        <p>What every assignment follows. Only admins can change these.</p>
+    </hgroup>
+
+    <article>
+        <h2>Ticket types and weights</h2>
+        <p class="muted">
+            The weight is how much work one ticket counts as. <em>Least loaded today</em> balances work, so a refund
+            weighted 2 counts as two claims. With every weight at 1, everyone gets an equal number of tickets.
+        </p>
+        <div class="overflow-auto">
+            <table>
+                <thead><tr><th>Type</th><th>Code</th><th>Weight</th><th>In use</th><th></th></tr></thead>
+                <tbody>
+                <tr th:each="t : ${ticketTypes}">
+                    <td><input name="name" required maxlength="100" aria-label="Name" th:value="${t.name()}"
+                               th:attr="form='type-' + ${t.code()}"></td>
+                    <td><code th:text="${t.code()}">claim</code></td>
+                    <td><input name="weight" type="number" min="1" max="10" required aria-label="Weight"
+                               th:value="${t.weight()}" th:attr="form='type-' + ${t.code()}"></td>
+                    <td>
+                        <input type="checkbox" name="active" value="true" role="switch" aria-label="In use"
+                               th:checked="${t.active()}" th:disabled="${t.code() == defaultType}"
+                               th:attr="form='type-' + ${t.code()}">
+                        <input th:if="${t.code() == defaultType}" type="hidden" name="active" value="true"
+                               th:attr="form='type-' + ${t.code()}">
+                    </td>
+                    <td class="actions">
+                        <form th:id="'type-' + ${t.code()}" method="post"
+                              th:action="@{/admin/ticket-types/{code}(code=${t.code()})}">
+                            <button type="submit" class="small">Save</button>
+                            <button type="submit" class="small outline danger" th:if="${deletable.contains(t.code())}"
+                                    th:formaction="@{/admin/ticket-types/{code}/delete(code=${t.code()})}" formnovalidate
+                                    onclick="return confirm('Delete this ticket type for good?')">Delete</button>
+                        </form>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+        <small class="muted"><code th:text="${defaultType}">claim</code> is the type for tickets sent without one, so it always stays in use.</small>
+    </article>
+
+    <article>
+        <h2>Add a ticket type</h2>
+        <form th:action="@{/admin/ticket-types}" method="post">
+            <div class="grid">
+                <label>Name
+                    <input name="name" required maxlength="100" placeholder="Refund">
+                </label>
+                <label>Code
+                    <input name="code" required pattern="[a-z0-9][a-z0-9-]{0,39}" placeholder="refund">
+                </label>
+                <label>Weight
+                    <input name="weight" type="number" min="1" max="10" value="1" required>
+                </label>
+            </div>
+            <button type="submit">Add ticket type</button>
+        </form>
+    </article>
+
+    <article>
+        <h2>Assignment methods</h2>
+        <p class="muted">Each client picks one on its own page. Switching takes effect from the next ticket.</p>
+        <ul>
+            <li><strong>Round-robin:</strong> available agents take turns, in the order they were added. It carries on where it left off, even after a restart.</li>
+            <li><strong>Least loaded today:</strong> the agent with the least weighted work today across all their clients. A tie goes to whoever has waited longest.</li>
+        </ul>
+    </article>
+</main>
+</body>
+</html>

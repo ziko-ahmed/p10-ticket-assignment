@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('Agents')}"></head>
+<body>
+<header th:replace="~{layout :: nav('agents')}"></header>
+<main class="container" data-live>
+    <div th:replace="~{layout :: flash}"></div>
+    <hgroup>
+        <h1>Agents</h1>
+        <p>The people who take tickets. Open one to set their leave, their teams, and the ticket types they handle or specialise in.</p>
+    </hgroup>
+
+    <div th:if="${agents.isEmpty()}" class="empty">No agents yet. Add the first one below.</div>
+    <div class="overflow-auto" th:unless="${agents.isEmpty()}">
+        <table>
+            <thead><tr><th>Agent</th><th>ID</th><th>Email</th><th>Team</th><th>Handles</th><th></th></tr></thead>
+            <tbody>
+            <tr th:each="a : ${agents}">
+                <td><a class="person" th:href="@{/ops/agents/{id}(id=${a.id()})}"><span class="avatar small" th:classappend="${a.active()} ? '' : 'off'" th:text="${#strings.substring(a.name(), 0, 1)}" aria-hidden="true">A</span><span class="person-name" th:text="${a.name()}">Asha</span></a></td>
+                <td><code th:text="${a.id()}">asha</code></td>
+                <td th:text="${a.email() ?: ''}">asha@example.com</td>
+                <td th:text="${teamOf.get(a.id()) != null} ? ${teamOf.get(a.id())} : 'No team'" th:classappend="${teamOf.get(a.id()) == null} ? 'muted'">Sam</td>
+                <td><span th:text="${a.ticketTypes().isEmpty()} ? 'Every type' : ${#strings.setJoin(a.ticketTypes(), ', ')}">Every type</span>
+                    <span th:unless="${a.specialties().isEmpty()}" class="muted" th:text="'· specialist: ' + ${#strings.setJoin(a.specialties(), ', ')}">· specialist: refund</span></td>
+                <td><span th:unless="${a.active()}" class="tag plain">Deactivated</span></td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <article>
+        <h2>Add an agent</h2>
+        <form th:action="@{/ops/agents}" method="post">
+            <div class="grid">
+                <label>Name
+                    <input name="name" required maxlength="100" placeholder="Asha">
+                </label>
+                <label>ID
+                    <input name="id" required pattern="[a-z0-9][a-z0-9-]{0,39}" placeholder="asha">
+                </label>
+                <label>Email (optional)
+                    <input name="email" type="email" maxlength="200" placeholder="asha@example.com">
+                </label>
+            </div>
+            <fieldset>
+                <legend>Ticket types they handle <small class="muted">(none ticked = every type)</small></legend>
+                <div class="checks">
+                    <label th:each="t : ${ticketTypes}">
+                        <input type="checkbox" name="handles" th:value="${t.code()}"> <span th:text="${t.name()}">Claim</span>
+                    </label>
+                </div>
+            </fieldset>
+            <button type="submit">Add agent</button>
+        </form>
+    </article>
+</main>
+</body>
+</html>

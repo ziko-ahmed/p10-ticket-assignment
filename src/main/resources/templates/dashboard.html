@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('Dashboard')}"></head>
+<body>
+<header th:replace="~{layout :: nav('dashboard')}"></header>
+<main class="container wide" data-live>
+    <div th:replace="~{layout :: flash}"></div>
+    <div class="page-head">
+        <div>
+            <h1>Dashboard</h1>
+            <p th:text="${dayLabel}">Monday 7 December</p>
+        </div>
+    </div>
+
+    <section class="stats" aria-label="Today in numbers">
+        <div class="stat">
+            <b th:text="${dash.headline().ticketsToday()}">24</b>
+            <span>tickets today</span>
+        </div>
+        <a class="stat" th:classappend="${dash.headline().waiting() > 0} ? 'alert'" th:href="@{/ops/queue}">
+            <b th:text="${dash.headline().waiting()}">3</b>
+            <span>waiting in the Queue</span>
+        </a>
+        <a class="stat" th:classappend="${dash.headline().escalated() > 0} ? 'alert'" th:href="@{/ops/queue}">
+            <b th:text="${dash.headline().escalated()}">1</b>
+            <span>escalated to the manager</span>
+        </a>
+        <a class="stat" th:classappend="${dash.headline().handovers() > 0} ? 'warn'" th:href="@{/ops/queue}">
+            <b th:text="${dash.headline().handovers()}">1</b>
+            <span>hand-over requests</span>
+        </a>
+        <div class="stat">
+            <b><span th:text="${dash.headline().agentsIn()}">3</span><small th:text="' of ' + ${dash.headline().agentsIn() + dash.headline().agentsOff()}"> of 4</small></b>
+            <span th:text="${dash.headline().agentsOff() == 0} ? 'agents in, nobody off' : 'agents in, ' + ${dash.headline().agentsOff()} + ' on leave'">agents in</span>
+        </div>
+    </section>
+
+    <h2 class="section">Clients</h2>
+    <div th:if="${dash.clients().isEmpty()}" class="empty">
+        No clients yet. <a th:href="@{/ops/clients}">Add the first one</a>.
+    </div>
+    <div class="cards">
+        <article th:each="day : ${dash.clients()}">
+            <header>
+                <a th:href="@{/ops/clients/{id}(id=${day.client().id()})}"><strong th:text="${day.client().name()}">Acme</strong></a>
+                <small th:text="${day.client().strategy().label()}">Round-robin</small>
+                <span th:if="${day.covered()}" class="tag dot ok push">Covered</span>
+                <span th:unless="${day.covered()}" class="tag dot bad push">Nobody available</span>
+            </header>
+            <p th:if="${day.noAgentAttempts() > 0}" class="problem">
+                <span>
+                    <span th:text="${day.noAgentAttempts() == 1} ? '1 ticket found nobody available today.' : ${day.noAgentAttempts()} + ' tickets found nobody available today.'">2 tickets found nobody available today.</span>
+                    They wait in the <a th:href="@{/ops/queue}">Queue</a>.
+                </span>
+            </p>
+            <p th:if="${day.members().isEmpty()}" class="muted">
+                Nobody works for this client yet.
+                <a th:href="@{/ops/clients/{id}(id=${day.client().id()})}">Add agents</a>.
+            </p>
+            <ul class="roster" th:unless="${day.members().isEmpty()}">
+                <li th:each="m : ${day.members()}"
+                    th:with="last=${m.available() and day.members().?[available()].size() == 1}">
+                    <a class="person" th:href="@{/ops/agents/{id}(id=${m.agent().id()})}">
+                        <span class="avatar" th:classappend="${!m.available()} ? 'leave' : (${last} ? 'last' : '')"
+                              th:text="${#strings.substring(m.agent().name(), 0, 1)}" aria-hidden="true">A</span>
+                        <span class="who">
+                            <span class="person-name" th:text="${m.agent().name()}">Asha</span>
+                            <span th:if="${!m.available()}" class="state leave" th:text="'On leave ' + ${m.leave().label()}">On leave 07 Dec</span>
+                            <span th:if="${last}" class="state last"
+                                  title="Leave for this agent leaves the client with nobody available">Last one in</span>
+                            <span th:if="${m.available() and !last}" class="state">In today</span>
+                        </span>
+                    </a>
+                    <span class="tickets">
+                        <b th:text="${m.ticketsHere()}">3</b>
+                        <small th:text="${m.ticketsAllClients() > m.ticketsHere()} ? ${m.ticketsAllClients()} + ' in all' : 'today'">today</small>
+                    </span>
+                    <form th:if="${m.available()}" method="post"
+                          th:action="@{/ops/agents/{id}/leaves(id=${m.agent().id()})}">
+                        <input type="hidden" name="start" th:value="${dash.date()}">
+                        <input type="hidden" name="back" value="/ops">
+                        <button type="submit" class="small outline">Off today</button>
+                    </form>
+                    <form th:unless="${m.available()}" method="post"
+                          th:action="@{/ops/leaves/{id}/end(id=${m.leave().id()})}">
+                        <input type="hidden" name="back" value="/ops">
+                        <button type="submit" class="small secondary">End leave</button>
+                    </form>
+                </li>
+            </ul>
+        </article>
+    </div>
+
+    <div class="split">
+        <article>
+            <header><strong>Load today</strong><small class="push">tickets each agent got, all clients</small></header>
+            <p th:if="${dash.load().isEmpty()}" class="muted">No agents yet.</p>
+            <ul class="bars">
+                <li th:each="bar : ${dash.load()}">
+                    <span class="bar-name">
+                        <span class="avatar small" th:classappend="${bar.onLeave()} ? 'leave'"
+                              th:text="${#strings.substring(bar.agent().name(), 0, 1)}" aria-hidden="true">R</span>
+                        <span th:text="${bar.agent().name()}">Ravi</span>
+                    </span>
+                    <span class="bar-track"><span class="bar-fill" th:style="'width:' + ${bar.percent()} + '%'"></span></span>
+                    <b th:text="${bar.tickets()}">11</b>
+                </li>
+            </ul>
+        </article>
+
+        <article>
+            <header><strong>Leave this week</strong></header>
+            <p th:if="${dash.week().rows().isEmpty()}" class="muted">Nobody is off in the next seven days.</p>
+            <div class="overflow-auto" th:unless="${dash.week().rows().isEmpty()}">
+                <table class="week">
+                    <thead>
+                    <tr>
+                        <th></th>
+                        <th th:each="label, i : ${weekdays}" th:text="${i.index == 0} ? 'Today' : ${label}">Tue 8</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:each="row : ${dash.week().rows()}">
+                        <td>
+                            <span class="cell-person">
+                                <span class="avatar small leave" th:text="${#strings.substring(row.agent().name(), 0, 1)}" aria-hidden="true">N</span>
+                                <span th:text="${row.agent().name()}">Neha</span>
+                            </span>
+                        </td>
+                        <td th:each="off : ${row.off()}">
+                            <span th:if="${off.isPresent()}" class="off-day" th:classappend="${off.get().name() != 'FULL'} ? 'half'"
+                                  th:title="'On leave, ' + ${off.get().label()}"
+                                  th:text="${off.get().name() == 'MORNING'} ? 'Morning' : (${off.get().name() == 'AFTERNOON'} ? 'Afternoon' : 'Off')">Off</span>
+                        </td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </article>
+    </div>
+
+    <article class="per-day">
+        <header><strong>Tickets per day</strong><small class="push">tickets each agent was given, last 7 days</small></header>
+        <p th:if="${dash.perDay().rows().isEmpty()}" class="muted">No agents yet.</p>
+        <div class="overflow-auto" th:unless="${dash.perDay().rows().isEmpty()}">
+            <table class="week numbers">
+                <thead>
+                <tr>
+                    <th></th>
+                    <th th:each="label, i : ${pastDays}" th:text="${i.last} ? 'Today' : ${label}">Wed 2</th>
+                    <th>Week</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="row : ${dash.perDay().rows()}">
+                    <td>
+                        <a class="cell-person" th:href="@{/ops/assignments(agent=${row.agent().id()})}">
+                            <span class="avatar small" th:text="${#strings.substring(row.agent().name(), 0, 1)}" aria-hidden="true">A</span>
+                            <span th:text="${row.agent().name()}">Asha</span>
+                        </a>
+                    </td>
+                    <td th:each="n, i : ${row.tickets()}" th:classappend="${n == 0} ? 'zero'">
+                        <a th:if="${n > 0}" th:text="${n}" title="See these tickets"
+                           th:href="@{/ops/assignments(agent=${row.agent().id()},date=${dash.perDay().days()[i.index]})}">3</a>
+                        <span th:unless="${n > 0}">0</span>
+                    </td>
+                    <td><b th:text="${row.total()}">12</b></td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </article>
+
+    <h2 class="section">Teams</h2>
+    <p class="muted narrow-text" th:text="'Who has which tickets, by team. An agent in two teams shows in both. A team\'s leads hear about its agents\' problems first, and its managers if nobody acts within ' + ${escalateAfter} + '.'">Who has which tickets, by team.</p>
+    <div th:if="${dash.teams().isEmpty()}" class="empty">No agents yet. <a th:href="@{/ops/agents}">Add the first one</a>.</div>
+
+    <section th:each="team : ${dash.teams()}" class="team">
+        <div class="team-head">
+            <span class="person" th:if="${team.name() != null}">
+                <span class="avatar off" th:text="${#strings.substring(team.name(), 0, 1)}" aria-hidden="true">C</span>
+                <span class="who">
+                    <strong th:text="${team.name()}">Claims</strong>
+                    <span class="state" th:text="${team.leads().isEmpty()} ? 'No lead yet' : 'Led by ' + ${team.leads()}">Led by Sam</span>
+                </span>
+            </span>
+            <span class="who" th:if="${team.name() == null}">
+                <strong>No team yet</strong>
+                <span class="state">Put them in a team on Teams. Until then, the managers hear about them.</span>
+            </span>
+            <span class="team-sum push" th:text="${team.agentsIn()} + ' in, ' + ${team.openTickets()} + ' open tickets'">2 in, 7 open tickets</span>
+        </div>
+        <p th:if="${team.agents().isEmpty()}" class="muted">No agents in this team yet.</p>
+        <div class="cards">
+            <article th:each="load : ${team.agents()}" th:id="${load.agent().id()}">
+                <header>
+                    <span class="person">
+                        <span class="avatar" th:classappend="${load.onLeave() != null} ? 'leave' : (${!load.agent().active()} ? 'off' : '')"
+                              th:text="${#strings.substring(load.agent().name(), 0, 1)}" aria-hidden="true">N</span>
+                        <span class="who">
+                            <strong th:text="${load.agent().name()}">Neha</strong>
+                            <span th:if="${load.onLeave() != null}" class="state leave" th:text="'On leave ' + ${load.onLeave()}">On leave 07 Dec</span>
+                            <span th:if="${load.onLeave() == null and !load.agent().active()}" class="state">Deactivated</span>
+                            <span th:if="${load.onLeave() == null and load.agent().active()}" class="state">In today</span>
+                        </span>
+                    </span>
+                    <span class="load-count push">
+                        <b th:text="${load.tickets().size()}">4</b>
+                        <small th:text="${load.tickets().size() == 1} ? 'open ticket' : 'open tickets'">open tickets</small>
+                    </span>
+                </header>
+                <p class="client-split" th:unless="${load.tickets().isEmpty()}">
+                    <span th:each="split : ${load.perClient()}" class="tag plain">
+                        <span th:text="${split.key}">Acme</span> <b th:text="${split.value}">3</b>
+                    </span>
+                </p>
+                <p th:if="${load.tickets().isEmpty()}" class="muted">No open tickets.</p>
+                <ul class="ticket-list" th:unless="${load.tickets().isEmpty()}">
+                    <li th:each="t, i : ${load.tickets()}" th:if="${i.index < 5}">
+                        <span class="ticket-main">
+                            <a class="ticket-subject" th:href="@{/ops/tickets/{id}(id=${t.ticket().id()})}" th:text="${t.ticket().title()}">Parcel arrived damaged</a>
+                            <span th:if="${t.ticket().priority().name() == 'URGENT' or t.ticket().priority().name() == 'HIGH'}" class="tag"
+                                  th:classappend="'prio-' + ${#strings.toLowerCase(t.ticket().priority().name())}" th:text="${t.ticket().priority().label()}">Urgent</span>
+                            <span class="ticket-meta"><code th:text="${t.ticket().id()}">T-4</code>
+                                <span th:text="${t.clientName()} + (${t.ticket().customer() != null} ? ', ' + ${t.ticket().customer()} : '')">Acme, Priya Sharma</span></span>
+                        </span>
+                        <span class="tag" th:classappend="${t.ticket().status().isStarted()} ? 'ok' : 'off'"
+                              th:text="${t.ticket().status().label()}">Not started</span>
+                        <details class="inline-pick push">
+                            <summary>Re-assign</summary>
+                            <form method="post" th:action="@{/ops/tickets/{id}/reassign(id=${t.ticket().id()})}">
+                                <div role="group">
+                                    <select name="agentId" aria-label="Re-assign to">
+                                        <option value="">Client's method picks</option>
+                                        <th:block th:replace="~{queue-parts :: choices(${t.ticket().clientId()}, ${t.clientName()}, ${t.ticket().agentId()})}"></th:block>
+                                    </select>
+                                    <button type="submit" class="small">Re-assign</button>
+                                </div>
+                            </form>
+                        </details>
+                    </li>
+                </ul>
+                <details class="more" th:if="${load.tickets().size() > 5}">
+                    <summary th:text="'Show ' + ${load.tickets().size() - 5} + ' more'">Show 3 more</summary>
+                    <ul class="ticket-list">
+                        <li th:each="t, i : ${load.tickets()}" th:if="${i.index >= 5}">
+                            <span class="ticket-main">
+                                <a class="ticket-subject" th:href="@{/ops/tickets/{id}(id=${t.ticket().id()})}" th:text="${t.ticket().title()}">Parcel arrived damaged</a>
+                            <span th:if="${t.ticket().priority().name() == 'URGENT' or t.ticket().priority().name() == 'HIGH'}" class="tag"
+                                  th:classappend="'prio-' + ${#strings.toLowerCase(t.ticket().priority().name())}" th:text="${t.ticket().priority().label()}">Urgent</span>
+                                <span class="ticket-meta"><code th:text="${t.ticket().id()}">T-4</code>
+                                    <span th:text="${t.clientName()} + (${t.ticket().customer() != null} ? ', ' + ${t.ticket().customer()} : '')">Acme, Priya Sharma</span></span>
+                            </span>
+                            <span class="tag" th:classappend="${t.ticket().status().isStarted()} ? 'ok' : 'off'"
+                                  th:text="${t.ticket().status().label()}">Not started</span>
+                            <details class="inline-pick push">
+                                <summary>Re-assign</summary>
+                                <form method="post" th:action="@{/ops/tickets/{id}/reassign(id=${t.ticket().id()})}">
+                                    <div role="group">
+                                        <select name="agentId" aria-label="Re-assign to">
+                                            <option value="">Client's method picks</option>
+                                            <th:block th:replace="~{queue-parts :: choices(${t.ticket().clientId()}, ${t.clientName()}, ${t.ticket().agentId()})}"></th:block>
+                                        </select>
+                                        <button type="submit" class="small">Re-assign</button>
+                                    </div>
+                                </form>
+                            </details>
+                        </li>
+                    </ul>
+                </details>
+            </article>
+        </div>
+    </section>
+</main>
+</body>
+</html>

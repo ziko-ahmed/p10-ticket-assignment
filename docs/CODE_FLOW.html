@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How the code works</title>
+<meta name="claude:search" content="A walkthrough of how the ticket assignment service's code works, drawn as flow diagrams. It traces a ticket from the main app's call through the layers, how candidates are filtered and one is picked, what happens when a ticket changes hands, the background timers, team alerts and ticket statuses. Reads like an architecture explainer or a code map, with the real class and file names.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: an engineer walking a mentor through the code, plainly, with real class names.
+   IDEA: a planning-office wall chart: ruled panels, one brick line marking the path a ticket takes.
+   PICTURE: the system map up top with the /assign path in brick; then one figure per flow.
+   COLOUR and TYPE: stone ground, black ink, brick accent, white panels; Schibsted Grotesk throughout.
+   LAYOUT: single column up to 1100px, figures full width, notes and tables under each. */
+:root{color-scheme:light dark;--bg:light-dark(#e7e4df,#171513);--ink:light-dark(#141414,#ece9e4);--panel:light-dark(#ffffff,#22201d);--soft:light-dark(#5b5853,#a8a39c);--line:light-dark(#c9c4bc,#3a3632);--accent:light-dark(#c8371e,#e5593f);--tint:light-dark(#f6e3de,#3a1f19)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}.wrap{max-width:1100px;margin:0 auto}
+h1,h2{font-weight:700;line-height:1.05;text-wrap:balance;margin:0 0 12px}h1{font-size:clamp(32px,5vw,50px)}h2{font-size:clamp(24px,3vw,32px)}
+p{max-width:68ch}code{font-size:.92em;overflow-wrap:anywhere}.muted{color:var(--soft)}
+figure{margin:20px 0;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:clamp(12px,2vw,24px)}
+figure svg{display:block;width:100%;height:auto;color:var(--ink)}figcaption{color:var(--soft);font-size:14px;margin-top:10px}
+.bx{fill:var(--panel);stroke:currentColor;stroke-width:1.2}.hotbx{fill:var(--tint);stroke:var(--accent);stroke-width:1.6}
+.ln{stroke:currentColor;stroke-width:1.2;fill:none}.hot{stroke:var(--accent);stroke-width:2.4;fill:none}.dash{stroke-dasharray:5 4}
+.t{fill:currentColor;font:700 13px "Schibsted Grotesk",sans-serif}.s{fill:var(--soft);font:12px "Schibsted Grotesk",sans-serif}.ht{fill:var(--accent);font:700 12px "Schibsted Grotesk",sans-serif}
+table{border-collapse:collapse;width:100%;background:var(--panel);border:1px solid var(--line)}th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top;font-size:15px}th{font-size:13px;color:var(--soft);font-weight:500}
+.scroll{display:flex;gap:18px;flex-wrap:wrap;font-size:14px}.scroll a{color:var(--ink)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--soft)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
+<marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#c8371e"/></marker>
+</defs></svg>
+
+<section class="band"><div class="wrap">
+<h1>How a ticket finds its owner, in the code</h1>
+<p>The main app creates tickets and asks one question: <em>who gets this one?</em> This service answers, writes down why, and keeps track as tickets move. Below is every path through the code, with the real class names. The brick line is the path of a normal <code>POST /assign</code>.</p>
+<nav class="scroll" aria-label="Sections"><a href="#map">The layers</a><a href="#assign">POST /assign</a><a href="#who">Who can take it</a><a href="#methods">The two methods</a><a href="#whynot">Why not other methods</a><a href="#move">Changing hands</a><a href="#clocks">Timers and alerts</a><a href="#more">Everything else</a><a href="#status">Ticket statuses</a><a href="#faq">Questions</a><a href="#where">Where to change things</a></nav>
+
+<figure id="map">
+<svg viewBox="0 0 900 430" role="img" aria-label="The layers: the main app calls the JSON API, people use the web pages, both call the services, which use the strategies and the domain; persistence implements the domain's ports on Postgres; config runs timers and the webhook.">
+<rect class="bx" x="20" y="60" width="170" height="80" rx="6"/><text class="t" x="34" y="92">Main app</text><text class="s" x="34" y="112">creates tickets</text>
+<rect class="bx" x="20" y="240" width="170" height="80" rx="6"/><text class="t" x="34" y="272">People in a browser</text><text class="s" x="34" y="292">managers, leads, agents</text>
+<rect class="hotbx" x="225" y="60" width="180" height="80" rx="6"/><text class="t" x="239" y="92">api/</text><text class="s" x="239" y="112">JSON, needs X-API-Key</text>
+<rect class="bx" x="225" y="240" width="180" height="80" rx="6"/><text class="t" x="239" y="272">web/</text><text class="s" x="239" y="292">pages, sign-in, forms</text>
+<rect class="hotbx" x="450" y="120" width="200" height="140" rx="6"/><text class="t" x="464" y="150">service/</text><text class="s" x="464" y="172">the rules:</text><text class="s" x="464" y="192">AssignmentService,</text><text class="s" x="464" y="210">LeaveService, TicketMoves,</text><text class="s" x="464" y="228">QueueService, TeamService,</text><text class="s" x="464" y="246">NotificationService…</text>
+<rect class="hotbx" x="700" y="30" width="180" height="76" rx="6"/><text class="t" x="714" y="60">strategy/</text><text class="s" x="714" y="80">RoundRobin, LeastLoaded</text>
+<rect class="bx" x="700" y="150" width="180" height="90" rx="6"/><text class="t" x="714" y="178">domain/</text><text class="s" x="714" y="198">Ticket, Agent, Team,</text><text class="s" x="714" y="216">Availability + port/ interfaces</text>
+<rect class="bx" x="700" y="290" width="180" height="76" rx="6"/><text class="t" x="714" y="320">persistence/</text><text class="s" x="714" y="340">JPA on Postgres, Flyway</text>
+<rect class="bx" x="450" y="330" width="200" height="76" rx="6"/><text class="t" x="464" y="360">config/</text><text class="s" x="464" y="380">timers, security, webhook</text>
+<path class="hot" d="M190 100H223" marker-end="url(#ah)"/><text class="ht" x="150" y="52">POST /assign</text>
+<path class="ln" d="M190 280H223" marker-end="url(#a)"/>
+<path class="hot" d="M405 100H425V160H448" marker-end="url(#ah)"/>
+<path class="ln" d="M405 280H425V220H448" marker-end="url(#a)"/>
+<path class="hot" d="M650 150H675V68H698" marker-end="url(#ah)"/><text class="ht" x="628" y="112">picks</text>
+<path class="ln" d="M650 195H698" marker-end="url(#a)"/><text class="s" x="656" y="188">uses</text>
+<path class="ln dash" d="M745 290V242" marker-end="url(#a)"/><text class="s" x="668" y="270">implements</text>
+<path class="ln" d="M550 330V262" marker-end="url(#a)"/><text class="s" x="558" y="300">calls on a timer</text>
+<path class="ln dash" d="M450 395H207V128H192" marker-end="url(#a)"/><text class="s" x="215" y="388">webhook: owner changed</text>
+</svg>
+<figcaption>The build checks the arrows (<code>ArchitectureTest</code>): <code>domain/</code> and <code>strategy/</code> are plain Java, <code>service/</code> never touches the database or web code, and <code>api/</code> and <code>web/</code> never touch each other or the database. So both doors run exactly the same rules.</figcaption>
+</figure>
+</div></section>
+
+<section class="band" id="assign" style="background:var(--panel)"><div class="wrap">
+<h2>POST /assign, step by step</h2>
+<p>All of it happens in <code>AssignmentService.assign()</code>, in one database transaction. The Try it page calls the same method, so it behaves exactly like the main app.</p>
+<figure style="background:var(--bg)">
+<svg viewBox="0 0 820 690" role="img" aria-label="The assign flow: lock the client, return the same answer for a repeat ticket, refuse a deactivated client, find who can take it, queue the ticket with a 202 if nobody can, otherwise let the client's method pick and save the pick with its reason for a 200.">
+<g>
+<rect class="hotbx" x="40" y="20" width="380" height="56" rx="6"/><text class="t" x="56" y="44">Main app calls POST /assign</text><text class="s" x="56" y="63">api/AssignController builds a TicketRequest</text>
+<rect class="bx" x="40" y="100" width="380" height="56" rx="6"/><text class="t" x="56" y="124">Lock the client's row</text><text class="s" x="56" y="143">clients.getForUpdate: two tickets can't grab the same "next"</text>
+<rect class="bx" x="40" y="180" width="380" height="56" rx="6"/><text class="t" x="56" y="204">Seen this ticket ID before?</text><text class="s" x="56" y="223">assignments.findAssigned</text>
+<rect class="bx" x="40" y="260" width="380" height="56" rx="6"/><text class="t" x="56" y="284">Client deactivated?</text><text class="s" x="56" y="303">client.active()</text>
+<rect class="bx" x="40" y="340" width="380" height="56" rx="6"/><text class="t" x="56" y="364">Who can take it?</text><text class="s" x="56" y="383">AwayNow + Availability.find (next section)</text>
+<rect class="bx" x="40" y="420" width="380" height="56" rx="6"/><text class="t" x="56" y="444">Anyone left?</text><text class="s" x="56" y="463">candidates.eligible()</text>
+<rect class="bx" x="40" y="500" width="380" height="56" rx="6"/><text class="t" x="56" y="524">The client's method picks one</text><text class="s" x="56" y="543">StrategyRegistry → RoundRobin or LeastLoaded + TodaysHistory</text>
+<rect class="hotbx" x="40" y="580" width="380" height="76" rx="6"/><text class="t" x="56" y="604">Save the pick with its reason → 200</text><text class="s" x="56" y="623">Assignment row (agent, reason) + Ticket ASSIGNED</text><text class="s" x="56" y="641">answer: agent_id, agent_name, reason</text>
+</g>
+<path class="hot" d="M230 76V98" marker-end="url(#ah)"/><path class="hot" d="M230 156V178" marker-end="url(#ah)"/>
+<path class="hot" d="M230 236V258" marker-end="url(#ah)"/><text class="ht" x="240" y="252">no</text>
+<path class="hot" d="M230 316V338" marker-end="url(#ah)"/><text class="ht" x="240" y="332">no</text>
+<path class="hot" d="M230 396V418" marker-end="url(#ah)"/>
+<path class="hot" d="M230 476V498" marker-end="url(#ah)"/><text class="ht" x="240" y="492">yes</text>
+<path class="hot" d="M230 556V578" marker-end="url(#ah)"/>
+<rect class="bx" x="500" y="180" width="290" height="56" rx="6"/><text class="t" x="516" y="204">Same answer again, 200</text><text class="s" x="516" y="223">a retry never assigns twice</text>
+<path class="ln" d="M420 208H498" marker-end="url(#a)"/><text class="s" x="440" y="200">yes</text>
+<rect class="bx" x="500" y="260" width="290" height="56" rx="6"/><text class="t" x="516" y="284">422, nothing saved</text><text class="s" x="516" y="303">"takes no new tickets"</text>
+<path class="ln" d="M420 288H498" marker-end="url(#a)"/><text class="s" x="440" y="280">yes</text>
+<rect class="bx" x="500" y="410" width="290" height="96" rx="6"/><text class="t" x="516" y="434">202 in_queue</text><text class="s" x="516" y="454">log row NO_AGENT with why</text><text class="s" x="516" y="472">Ticket saved as IN_QUEUE</text><text class="s" x="516" y="490">NotificationService tells team leads</text>
+<path class="ln" d="M420 448H498" marker-end="url(#a)"/><text class="s" x="440" y="440">no</text>
+</svg>
+<figcaption>The Queue is not an error: the main app gets a clear 202, and a supervisor gives the ticket to someone by hand (<code>QueueService.assignFromQueue</code>).</figcaption>
+</figure>
+</div></section>
+
+<section class="band" id="who"><div class="wrap">
+<h2>Who can take it, then who gets it</h2>
+<p><code>Availability.find()</code> narrows the client's agents step by step and remembers everyone it skipped and why; the skipped list ends up in the reason. Example: an Acme refund.</p>
+<style>.fun{display:grid;gap:8px;margin:18px 0}.fr{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--ink);padding:10px 14px;border-radius:4px}.fr b{display:block}.fr span{color:var(--soft);font-size:14px}.fr.last{border-left-color:var(--accent);background:var(--tint)}</style>
+<div class="fun">
+<div class="fr" style="width:100%"><b>The client's agents</b><span>Asha, Ravi, Neha, Kavya, Pooja, Dhruv, Tanvi · <code>clients.members()</code>, deactivated agents already left out</span></div>
+<div class="fr" style="width:88%"><b>Not away right now</b><span>leave for today, half days by the clock · <code>AwayNow.of()</code> → skipped "on leave 08 Dec"</span></div>
+<div class="fr" style="width:74%"><b>Handle this ticket type</b><span>Asha, Ravi, Kavya · skipped Neha, Pooja, Dhruv, Tanvi "doesn't handle refund" · if nobody free handles it, everyone free stays in (flagged)</span></div>
+<div class="fr" style="width:60%"><b>Specialists first, if any is free</b><span>Ravi, Kavya: they're in the Refunds team · skipped Asha "not a refund specialist" (she only helps out)</span></div>
+<div class="fr last" style="width:46%"><b>The client's method picks</b><span>round-robin: next after the last one · least loaded: least work today, all clients</span></div>
+</div>
+<p>Then the client's method picks one of them. Both methods are explained step by step below.</p>
+</div></section>
+
+
+<section class="band" id="methods" style="background:var(--panel)"><div class="wrap">
+<h2>The two methods, inside</h2>
+<p>Each client picks one method on its page, and can switch at any time. Both get the same list of candidates and the same read-only view of today's log (<code>TodaysHistory</code>), and both return a pick with its reason. Neither touches the database, which is why <code>RoundRobinTest</code> and <code>LeastLoadedTest</code> run without Postgres.</p>
+<style>.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:20px;margin-top:20px}
+.card{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:clamp(14px,2vw,22px)}.card h3{margin:0 0 4px;font-size:20px}.card .file{color:var(--soft);font-size:14px;margin:0 0 14px}
+ol.steps{list-style:none;margin:0;padding:0;counter-reset:st}ol.steps li{counter-increment:st;position:relative;padding:0 0 14px 40px;border-left:2px solid var(--line);margin-left:13px}
+ol.steps li:last-child{border-left-color:transparent;padding-bottom:0}ol.steps li::before{content:counter(st);position:absolute;left:-14px;top:-2px;width:26px;height:26px;border-radius:50%;background:var(--panel);border:1.5px solid var(--ink);display:grid;place-items:center;font:700 13px/1 inherit}
+ol.steps li.end::before{border-color:var(--accent);background:var(--tint);color:var(--accent)}ol.steps b{display:block}ol.steps span{color:var(--soft);font-size:14.5px}
+.eg{margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}.eg p{font-size:14.5px;margin:0 0 8px}.bar{display:grid;grid-template-columns:4.5em 1fr 2.4em;gap:8px;align-items:center;font-size:14px;margin:5px 0}.bar i{display:block;height:14px;background:var(--ink);border-radius:2px}.bar i.add{background:repeating-linear-gradient(45deg,var(--accent) 0 4px,var(--tint) 4px 8px)}.bar .win{color:var(--accent);font-weight:700}.bar span:last-child{text-align:right}</style>
+<div class="two">
+<div class="card">
+<h3>Round-robin</h3><p class="file">strategy/RoundRobin.java · about 20 lines</p>
+<ol class="steps">
+<li><b>Find who got this client's last ticket</b><span><code>history.lastServed(client)</code>: the newest log row for this client that still counts, and that agent's place in the client's order.</span></li>
+<li><b>Nobody yet?</b><span>The first candidate in the client's order gets it: "first in the rotation".</span></li>
+<li><b>Otherwise take the next place after them</b><span>The first candidate whose place is after the last one's. People on leave are already out of the list, so they're skipped without losing their place.</span></li>
+<li class="end"><b>Past the end? Start again at the top</b><span>Reason: "next in the rotation after Ravi". Because the last pick is read from the log, the rotation carries on after a restart.</span></li>
+</ol>
+<div class="eg"><p><strong>Good for:</strong> a client whose agents only work for them. Easy to explain: everyone takes turns.</p><p><strong>Blind spot:</strong> it only sees this client. Someone who also works for a busy client keeps getting their full turn here.</p></div>
+</div>
+<div class="card">
+<h3>Least loaded today</h3><p class="file">strategy/LeastLoaded.java · the designed method</p>
+<ol class="steps">
+<li><b>Add up each candidate's work today, across all clients</b><span><code>history.workBetween(today)</code>: the weights of today's log rows they still hold. A claim is 1, a refund 2 (set on Rules). Tickets moved away don't count; resolved ones still do, so working fast doesn't earn more work.</span></li>
+<li><b>Level up anyone who started late</b><span><code>history.availableFrom()</code> says who came back from leave, had the morning off or was added today. They're counted level with the least busy colleague who was already in when they arrived, so they aren't flooded to catch up.</span></li>
+<li><b>Sort by that total</b><span>Least first.</span></li>
+<li><b>Break ties</b><span>Whoever has waited longest since their last ticket (<code>lastAssignmentIds</code>), then the client's order.</span></li>
+<li class="end"><b>Pick the first, show the numbers</b><span>Reason: "least work today across all clients (Neha 10 [5 added for starting late], Ravi 14)".</span></li>
+</ol>
+<div class="eg"><p>Example: Acme switches to least loaded after Ravi took two Initech refunds.</p>
+<div class="bar"><span class="win">Neha</span><span style="display:flex"><i style="width:35.7%"></i><i class="add" style="width:35.7%"></i></span><span class="win">10</span></div>
+<div class="bar"><span>Ravi</span><span><i style="width:100%"></i></span><span>14</span></div>
+<p class="muted">Neha gets it. The striped part is her late-start top-up. Round-robin would have alternated.</p></div>
+</div>
+</div>
+<p style="margin-top:20px">Adding a third method: write a class in <code>strategy/</code> that implements <code>AssignmentStrategy</code>, add its name to <code>StrategyName</code>, and register it in <code>config/AppConfig</code>. Nothing else changes.</p>
+</div></section>
+
+
+<section class="band" id="whynot"><div class="wrap">
+<h2>Other second methods we could have used</h2>
+<p>The brief asked for round-robin plus one method we design. These were the real options. Least loaded today won because it fixes the brief's actual complaint: fast agents getting punished, and people on two clients doing double turns.</p>
+<table class="stack"><thead><tr><th>Method</th><th>How it works</th><th>Why we didn't</th><th>When it would win</th></tr></thead><tbody>
+<tr><td><strong>Fewest open tickets</strong></td><td>Give it to whoever holds the fewest unresolved tickets right now.</td><td>Punishes speed: the agent who clears tickets fastest always looks free and gets the most. That's the exact problem the brief describes.</td><td>Never as the main rule. Could cap overload: "skip anyone with 10+ open".</td></tr>
+<tr><td><strong>Random</strong></td><td>Pick any free agent.</td><td>Fair only on average, and the reason would be "random", which nobody can check or trust.</td><td>Load tests, nothing else.</td></tr>
+<tr><td><strong>Weighted round-robin</strong></td><td>Round-robin, but a full-timer takes 2 turns for a part-timer's 1.</td><td>Still per client, so someone on two clients still doubles up. Needs capacity numbers we don't have.</td><td>Built half-way: "Weights" is the next item, folded into least loaded (<code>load = work ÷ capacity</code>).</td></tr>
+<tr><td><strong>Longest idle</strong></td><td>Whoever has waited longest since their last ticket.</td><td>Ignores how big tickets were: two refunds and two claims look the same. Easy to game by stalling.</td><td>We use it as the <em>tie-break</em> inside least loaded.</td></tr>
+<tr><td><strong>Expected finish time</strong></td><td>Estimate how long each agent's queue takes, using their average handle time per type.</td><td>Needs handle-time data the main app doesn't send yet, and averages get noisy fast. Hard to explain in one line.</td><td>Once the main app sends resolve times for a few months.</td></tr>
+<tr><td><strong>Skill scores or ratings</strong></td><td>Score each agent per type (CSAT, quality) and send tickets to the best.</td><td>No data for scores; and the best people get buried. We kept a simple version: specialist, handles, or no.</td><td>With real quality data, as a filter before least loaded.</td></tr>
+<tr><td><strong>Sticky customer</strong></td><td>A customer's next ticket goes to whoever handled their last one.</td><td>Needs a stable customer ID from the main app; can overload one agent with a noisy customer.</td><td>A good add-on later: "prefer the last agent if they're free and not over the average".</td></tr>
+<tr><td><strong>Pull (agents claim tickets)</strong></td><td>Tickets wait in a shared list; agents take the next one.</td><td>The brief wants the service to <em>assign</em>. Pull lets people cherry-pick easy tickets, and nothing is assigned while everyone's busy.</td><td>Teams that self-manage; our Queue is a small version of this for when nobody is free.</td></tr>
+<tr><td><strong>AI or ML routing</strong></td><td>A model reads the ticket and picks the agent.</td><td>The brief rules out a runtime AI dependency, it's slow and costly per ticket, and its reasons can't be checked.</td><td>Offline, to suggest a ticket's type or weight, never to pick the person.</td></tr>
+</tbody></table>
+<p>Within least loaded we also chose: <strong>today, not this week</strong> (a busy Monday doesn't punish Tuesday, and leave doesn't create a backlog to "catch up"); <strong>across all clients</strong> (the shared agents are the whole point); <strong>received, not open</strong> (speed stays rewarded); <strong>weights per ticket type</strong> (a refund is more work than a claim).</p>
+</div></section>
+
+<section class="band" id="move" style="background:var(--panel)"><div class="wrap">
+<h2>When a ticket changes hands</h2>
+<p>Five different events move tickets, and they all go through the same two methods in <code>AssignmentService</code>, so moving always logs and announces the same way.</p>
+<figure style="background:var(--bg)">
+<svg viewBox="0 0 870 320" role="img" aria-label="Leave, the hourly check, deactivating or removing an agent, an approved hand-over and a supervisor's re-assign all go through AssignmentService, which marks the old log row moved, writes a new one, updates the ticket and publishes an owner-change event that the webhook sends after commit.">
+<rect class="bx" x="10" y="14" width="240" height="44" rx="6"/><text class="t" x="24" y="41">Leave starts today</text>
+<rect class="bx" x="10" y="74" width="240" height="44" rx="6"/><text class="t" x="24" y="101">Hourly check (leave booked ahead)</text>
+<rect class="bx" x="10" y="134" width="240" height="44" rx="6"/><text class="t" x="24" y="161">Agent deactivated or removed</text>
+<rect class="bx" x="10" y="194" width="240" height="44" rx="6"/><text class="t" x="24" y="221">Hand-over approved</text>
+<rect class="bx" x="10" y="254" width="240" height="44" rx="6"/><text class="t" x="24" y="281">Supervisor re-assigns / picks</text>
+<path class="ln" d="M250 36L328 140" marker-end="url(#a)"/><path class="ln" d="M250 96L328 150" marker-end="url(#a)"/><path class="ln" d="M250 156H328" marker-end="url(#a)"/><path class="ln" d="M250 216L328 166" marker-end="url(#a)"/><path class="ln" d="M250 276L328 176" marker-end="url(#a)"/>
+<rect class="hotbx" x="330" y="100" width="230" height="110" rx="6"/><text class="t" x="346" y="128">AssignmentService</text><text class="s" x="346" y="150">moveNotStarted → the client's</text><text class="s" x="346" y="168">method picks again (moveByStrategy)</text><text class="s" x="346" y="186">or moveTo a named agent</text>
+<rect class="bx" x="630" y="30" width="230" height="56" rx="6"/><text class="t" x="646" y="54">Log: old row "moved"</text><text class="s" x="646" y="73">new row with who and why</text>
+<rect class="bx" x="630" y="128" width="230" height="56" rx="6"/><text class="t" x="646" y="152">Ticket: new owner</text><text class="s" x="646" y="171">or IN_QUEUE if nobody is free</text>
+<rect class="bx" x="630" y="226" width="230" height="64" rx="6"/><text class="t" x="646" y="250">OwnerChange event</text><text class="s" x="646" y="269">after commit: OwnerChangeWebhook</text><text class="s" x="646" y="285">POSTs to the main app, 3 tries</text>
+<path class="hot" d="M560 140L628 60" marker-end="url(#ah)"/><path class="hot" d="M560 156H628" marker-end="url(#ah)"/><path class="hot" d="M560 172L628 254" marker-end="url(#ah)"/>
+</svg>
+<figcaption>Leave, the hourly check and deactivating go through <code>TicketMoves</code>, which only moves not-started tickets. Started tickets never move by themselves: the agent asks for a hand-over (<code>QueueService.requestHandover</code>) and a supervisor decides. Deactivating an agent with started tickets is refused until they're moved.</figcaption>
+</figure>
+</div></section>
+
+<section class="band" id="clocks"><div class="wrap">
+<h2>Timers, and who hears what</h2>
+<p><code>config/TicketMoveSchedule</code> runs two jobs. Both are safe to run any number of times, so a restart or a missed run never breaks anything.</p>
+<table class="stack"><thead><tr><th>Job</th><th>When</th><th>What it does</th></tr></thead><tbody>
+<tr><td><code>TicketMoves.moveOffAgentsOnLeave</code></td><td>every hour (<code>MOVE_TICKETS_CRON</code>)</td><td>Leave booked earlier that has now started: moves those agents' not-started tickets.</td></tr>
+<tr><td><code>EscalationService.escalateOverdue</code></td><td>every minute (<code>ESCALATION_CRON</code>)</td><td>A ticket in the Queue or an undecided hand-over older than 15 minutes goes to the managers, once per wait.</td></tr>
+</tbody></table>
+<p style="margin-top:28px"><code>NotificationService</code> picks who to tell from the teams (<code>TeamService</code>, <code>domain/Team.covers()</code>). The same teams also decide who is first in line, by making their agents specialists in what the team handles.</p>
+<table class="stack"><thead><tr><th>What happened</th><th>Who is told</th><th>If nobody fits</th></tr></thead><tbody>
+<tr><td>A ticket waits in the Queue</td><td>Leads of every team that has one of that client's agents and covers the ticket's type and client</td><td>Every manager</td></tr>
+<tr><td>An agent asks for a hand-over</td><td>Leads of that agent's teams that cover the ticket</td><td>Leads of any of their teams, then the managers</td></tr>
+<tr><td>15 minutes and nobody acted</td><td>Managers of those same teams</td><td>Every manager</td></tr>
+</tbody></table>
+</div></section>
+
+
+<section class="band" id="more" style="background:var(--panel)"><div class="wrap">
+<h2>Everything else people do</h2>
+<p>Every action goes the same way: a page or API call, one service method that checks the rules, then what changes. A rule broken means nothing is saved and the person sees why (422 in the API, a red message on the page).</p>
+<style>.flows{display:grid;gap:12px;margin-top:18px}.fl{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:14px 16px}.fl h3{font-size:17px;margin:0 0 10px}
+.chain{display:flex;flex-wrap:wrap;align-items:stretch;gap:6px 0}.chain>div{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:7px 10px;font-size:14px;max-width:100%}.chain>div b{display:block;font-size:12px;color:var(--soft);font-weight:500}
+.chain>em{align-self:center;font-style:normal;padding:0 8px;color:var(--soft)}.chain>div.out{border-color:var(--accent);background:var(--tint)}</style>
+<div class="flows">
+<div class="fl"><h3>Marking leave</h3><div class="chain"><div><b>from</b>My leave · agent page · <code>POST /agents/{id}/leaves</code></div><em>→</em><div><b>service</b><code>LeaveService.markAndMove</code></div><em>→</em><div><b>checks</b>half day is one date · not all in the past · no overlap</div><em>→</em><div><b>saves</b>the leave</div><em>→</em><div class="out"><b>if it covers now</b><code>TicketMoves.moveFor</code>: not-started tickets re-picked; "2 tickets moved"</div></div></div>
+<div class="fl"><h3>Ending or changing leave</h3><div class="chain"><div><b>from</b>End leave · edit dates</div><em>→</em><div><b>service</b><code>LeaveService.change</code></div><em>→</em><div><b>checks</b>started leave keeps its first day · no past · no overlap</div><em>→</em><div class="out"><b>then</b>back today: <code>markBack</code> so least loaded levels them up</div></div></div>
+<div class="fl"><h3>Asking to hand a ticket over</h3><div class="chain"><div><b>from</b>agent's ticket page</div><em>→</em><div><b>service</b><code>QueueService.requestHandover</code></div><em>→</em><div><b>checks</b>it's theirs · started · a reason · not asked twice</div><em>→</em><div class="out"><b>then</b>request saved; their teams' leads notified; escalates after 15 min</div></div></div>
+<div class="fl"><h3>Approving or declining it</h3><div class="chain"><div><b>from</b>Queue page</div><em>→</em><div><b>service</b><code>QueueService.approve</code> / <code>decline</code></div><em>→</em><div><b>approve</b><code>AssignmentService.reassign</code> (method picks) or <code>assignByHand</code></div><em>→</em><div class="out"><b>then</b>logged "handed over: Neha asked (…), approved by Gita"; webhook. Declined: the ticket stays and the agent sees the answer</div></div></div>
+<div class="fl"><h3>Giving a Queue ticket to someone, or re-assigning</h3><div class="chain"><div><b>from</b>Queue · Dashboard → Re-assign</div><em>→</em><div><b>service</b><code>QueueService.assignFromQueue</code> / <code>reassign</code></div><em>→</em><div><b>checks</b>the agent is active and in today (any client)</div><em>→</em><div class="out"><b>then</b><code>assignByHand</code>: log says who did it and that it was outside the client if so</div></div></div>
+<div class="fl"><h3>Working a ticket</h3><div class="chain"><div><b>from</b>agent drags a card · <code>PATCH /tickets/{id}</code></div><em>→</em><div><b>service</b><code>TicketService.changeOwnStatus</code> / <code>changeStatus</code></div><em>→</em><div><b>checks</b><code>TicketStatus.next()</code> allows the step</div><em>→</em><div class="out"><b>then</b>status saved. Checklist and notes: <code>TicketWorkService</code></div></div></div>
+<div class="fl"><h3>Removing a client, agent, login or ticket type</h3><div class="chain"><div><b>from</b>manager only · <code>RemovalPages</code>, <code>UserPages</code>, <code>DELETE</code> in the API</div><em>→</em><div><b>services</b><code>ClientService</code>, <code>AgentService</code>, <code>UserService</code>, <code>TicketTypeService</code></div><em>→</em><div><b>checks</b>any history? · open or started tickets?</div><em>→</em><div class="out"><b>then</b>no history: deleted. History: deactivated, can come back. An agent's not-started tickets move first</div></div></div>
+<div class="fl"><h3>Teams and skills</h3><div class="chain"><div><b>from</b>Teams page · agent page · <code>/teams</code></div><em>→</em><div><b>service</b><code>TeamService.update</code> / <code>AgentService.setSkills</code></div><em>→</em><div><b>checks</b>leads are active supervisors · managers are managers · names unique · handles at least one type</div><em>→</em><div class="out"><b>then</b>being in a team makes you a specialist in its ticket types, and its leads hear about you; the agent page sets what else you help out with</div></div></div>
+<div class="fl"><h3>"Who gets the next ticket?"</h3><div class="chain"><div><b>from</b>client page</div><em>→</em><div><b>service</b><code>AssignmentService.preview</code></div><em>→</em><div class="out"><b>then</b>same candidates and same method as a real ticket, but nothing is saved or logged</div></div></div>
+<div class="fl"><h3>Starting up</h3><div class="chain"><div><b>on start</b>Flyway runs any new <code>V*.sql</code></div><em>→</em><div><code>config/FirstAdmin</code> creates the first manager from <code>ADMIN_EMAIL</code> if there's none</div><em>→</em><div class="out"><b>then</b>timers start; round-robin and least loaded carry on from the log</div></div></div>
+</div>
+</div></section>
+
+<section class="band" id="status"><div class="wrap">
+<h2>A ticket's statuses</h2>
+<p>Allowed steps live in <code>domain/TicketStatus.next()</code>. The agent moves cards on their board; the main app reports the same with <code>PATCH /tickets/{id}</code>. A step that isn't allowed gives 422.</p>
+<figure>
+<svg viewBox="0 0 880 230" role="img" aria-label="Ticket statuses: In the Queue becomes Not started when someone is picked; Not started goes to In progress; In progress and Waiting on customer go back and forth and both can be resolved; Resolved can be closed or reopened.">
+<rect class="bx" x="10" y="40" width="140" height="48" rx="6"/><text class="t" x="24" y="69">In the Queue</text>
+<rect class="hotbx" x="200" y="40" width="140" height="48" rx="6"/><text class="t" x="214" y="69">Not started</text>
+<rect class="bx" x="390" y="40" width="140" height="48" rx="6"/><text class="t" x="404" y="69">In progress</text>
+<rect class="bx" x="390" y="160" width="190" height="48" rx="6"/><text class="t" x="404" y="189">Waiting on customer</text>
+<rect class="bx" x="590" y="40" width="120" height="48" rx="6"/><text class="t" x="604" y="69">Resolved</text>
+<rect class="bx" x="760" y="40" width="110" height="48" rx="6"/><text class="t" x="774" y="69">Closed</text>
+<path class="ln" d="M150 64H198" marker-end="url(#a)"/><text class="s" x="152" y="110">picked</text>
+<path class="ln" d="M340 64H388" marker-end="url(#a)"/><text class="s" x="338" y="110">starts</text>
+<path class="ln" d="M445 88V158" marker-end="url(#a)"/><path class="ln" d="M475 158V90" marker-end="url(#a)"/>
+<path class="ln" d="M530 64H588" marker-end="url(#a)"/>
+<path class="ln" d="M560 160L620 90" marker-end="url(#a)"/>
+<path class="ln" d="M710 64H758" marker-end="url(#a)"/>
+<path class="ln dash" d="M650 40C650 10 470 10 470 38" marker-end="url(#a)"/><text class="s" x="662" y="26">reopened</text>
+</svg>
+<figcaption>Only "Not started" tickets move automatically. "In progress" and "Waiting on customer" count as started.</figcaption>
+</figure>
+</div></section>
+
+
+<section class="band" id="faq" style="background:var(--panel)"><div class="wrap">
+<h2>Questions a mentor might ask</h2>
+<style>.qa{display:grid;gap:10px;margin-top:16px}.qa details{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:12px 16px}.qa summary{font-weight:700;cursor:pointer;min-height:24px}.qa details p{margin:10px 0 2px;font-size:15.5px}</style>
+<div class="qa">
+<details open><summary>Why count tickets received today, not tickets still open?</summary><p>Open tickets punish speed: whoever clears their work fastest looks free and gets more. Counting what each person was given today gives everyone the same share whatever their speed. Tickets moved away from someone stop counting for them.</p></details>
+<details><summary>Why reset every day instead of counting the week?</summary><p>So a heavy Monday doesn't skew Tuesday, and someone back from a week off isn't flooded to catch up. A late starter is levelled with the least busy colleague who was in, not counted from zero (<code>LeastLoaded.headStarts</code>).</p></details>
+<details><summary>Two tickets for the same client arrive at the same moment. Can both go to the same "next" person?</summary><p>No. <code>assign()</code> locks the client's row first (<code>select … for update</code>), so the second waits until the first is saved and then sees it. Two tickets for <em>different</em> clients can run side by side; at worst a shared agent is counted one ticket short for a moment, and the next pick evens it out.</p></details>
+<details><summary>What if the main app sends the same ticket twice?</summary><p>The second call returns the first answer and assigns nothing (<code>findAssigned</code>). Retries are safe.</p></details>
+<details><summary>What if nobody can take it?</summary><p>No error and no forced pick: the main app gets <code>202 in_queue</code>, the ticket waits in the Queue, the right team leads are told, and the managers hear after 15 minutes.</p></details>
+<details><summary>What happens on a restart?</summary><p>Nothing is kept in memory. Round-robin reads who was last from the log, least loaded recounts today from the log, and the timers catch up on their next run. The demo's step 7 restarts the app to prove it.</p></details>
+<details><summary>Could it run on two servers?</summary><p>Assigning, yes: the row lock is in Postgres, so it works across servers. The timers would run on both; moving tickets is safe to repeat, but an escalation could be sent twice. Before running two copies we'd add a scheduler lock (for example ShedLock). Today it runs as one.</p></details>
+<details><summary>Why is every pick written down with a sentence?</summary><p>So anyone can check a decision without reading code: "least work today across all clients (Neha 10, Ravi 14)". The log is never edited; a move marks the old row "moved" and adds a new one.</p></details>
+<details><summary>How do teams affect who gets a ticket?</summary><p>A team is a group that's good at one kind of work: Claims, Refunds, Tax, Bug fixes. Being in the Refunds team makes you a refund specialist, so you get refunds before anyone who only helps out with them. The client still decides who can get its tickets at all: a Refunds agent who doesn't work for Globex never gets Globex refunds. Teams also decide who hears about a ticket and who it escalates to.</p></details>
+<details><summary>Won't specialists get swamped while generalists sit idle?</summary><p>Among specialists the client's method still shares the work evenly, and the moment no specialist is free the generalists get it. If a team is overloaded, add people to it, or let more people help out with that type on their agent page.</p></details>
+<details><summary>Why don't you delete agents or clients that have history?</summary><p>The assignment log must stay true. Anything with tickets or log rows is deactivated instead, and can be brought back. Only never-used things are deleted.</p></details>
+<details><summary>How do you know it works?</summary><p>178 tests on a real Postgres: the strategies alone, the services with the database, the web pages, the JSON contract, and an architecture test that enforces the layers. Every edge case in <code>docs/PRODUCT.md</code> names its test.</p></details>
+<details><summary>What would you build next?</summary><p>Capacity weights (a part-timer takes half a share), Slack or email alerts, a history of who changed what, and leave synced from the HR system or calendar.</p></details>
+</div>
+</div></section>
+
+<section class="band" id="where"><div class="wrap">
+<h2>Where to change things</h2>
+<table class="stack"><thead><tr><th>To change</th><th>Look at</th></tr></thead><tbody>
+<tr><td>How the picking works</td><td><code>service/AssignmentService.java</code>, <code>domain/Availability.java</code></td></tr>
+<tr><td>Add a third method</td><td>A class in <code>strategy/</code>, a value in <code>StrategyName</code>, one line in <code>config/AppConfig</code></td></tr>
+<tr><td>Leave and half days</td><td><code>service/LeaveService.java</code>, <code>service/AwayNow.java</code></td></tr>
+<tr><td>Who is told about what</td><td><code>service/NotificationService.java</code>, <code>domain/Team.java</code></td></tr>
+<tr><td>The JSON API</td><td><code>api/</code>, one controller per resource; every path needs the key (<code>api/ApiPaths</code>)</td></tr>
+<tr><td>A web page</td><td>A controller in <code>web/</code> and a template in <code>resources/templates/</code></td></tr>
+<tr><td>The database</td><td>A new <code>V11__….sql</code> in <code>resources/db/migration/</code>, then the entity in <code>persistence/</code></td></tr>
+</tbody></table>
+<p class="muted">Every rule has a test in <code>src/test/</code>, in the same folders. The full list of edge cases is in <code>docs/PRODUCT.md</code>.</p>
+</div></section>
+</body>
+</html>

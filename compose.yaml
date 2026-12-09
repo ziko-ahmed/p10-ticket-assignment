@@ -1,0 +1,9 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: assignments
+      POSTGRES_USER: assignments
+      POSTGRES_PASSWORD: assignments
+    ports:
+      - "5432"

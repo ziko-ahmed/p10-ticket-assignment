@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('Ticket Assignment')}"></head>
+<body class="bare">
+<main class="signin">
+    <a th:replace="~{layout :: brand}"></a>
+    <article>
+        <th:block th:switch="${status}">
+            <th:block th:case="403">
+                <h1>No access</h1>
+                <p>Your login can't open this page. Ask an admin if you need it.</p>
+            </th:block>
+            <th:block th:case="404">
+                <h1>Not found</h1>
+                <p th:text="${message != null and !message.isBlank()} ? ${message} : 'This page does not exist.'">This page doesn't exist.</p>
+            </th:block>
+            <th:block th:case="*">
+                <h1>Something went wrong</h1>
+                <p>Try again. If it keeps happening, the server log has the details.</p>
+            </th:block>
+        </th:block>
+        <a th:href="@{/}" role="button">Back to the start</a>
+    </article>
+</main>
+</body>
+</html>

@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('Users')}"></head>
+<body>
+<header th:replace="~{layout :: nav('users')}"></header>
+<main class="container">
+    <div th:replace="~{layout :: flash}"></div>
+    <hgroup>
+        <h1>Users</h1>
+        <p>Who can sign in. Someone whose role changes or who is deleted stops leading or managing their teams. A login with notes or hand-over decisions can only be switched off. The manager sets the rules and manages logins. Supervisors lead a team of agents and run the day: the dashboard, the Queue and hand-overs. Agents see their own tickets and leave.</p>
+    </hgroup>
+
+    <div class="overflow-auto">
+        <table>
+            <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Active</th><th></th><th>New password</th></tr></thead>
+            <tbody>
+            <tr th:each="row : ${rows}" th:with="u=${row.account()}, formId=${'user-' + row.account().id()}">
+                <td><input name="name" required maxlength="100" aria-label="Name" th:value="${u.name()}"
+                           th:attr="form=${formId}"></td>
+                <td><input name="email" type="email" required maxlength="200" aria-label="Email" th:value="${u.email()}"
+                           th:attr="form=${formId}"></td>
+                <td>
+                    <th:block th:if="${u.isAgent()}">
+                        <span th:text="'Agent: ' + ${row.agent() != null ? row.agent().name() : u.agentId()}">Agent: Asha</span>
+                        <input type="hidden" name="role" value="AGENT" th:attr="form=${formId}">
+                    </th:block>
+                    <select th:unless="${u.isAgent()}" name="role" aria-label="Role" th:attr="form=${formId}">
+                        <option th:each="r : ${staffRoles}" th:value="${r}" th:text="${r.label()}"
+                                th:selected="${r == u.role()}">Supervisor</option>
+                    </select>
+                </td>
+                <td><input type="checkbox" name="active" value="true" role="switch" aria-label="Active"
+                           th:checked="${u.active()}" th:attr="form=${formId}"></td>
+                <td class="actions">
+                    <form th:id="${formId}" method="post" th:action="@{/admin/users/{id}(id=${u.id()})}">
+                        <button type="submit" class="small">Save</button>
+                        <button type="submit" class="small outline danger" th:if="${row.canDelete() and u.id() != me.id()}"
+                                th:formaction="@{/admin/users/{id}/delete(id=${u.id()})}" formnovalidate
+                                onclick="return confirm('Delete this login for good?')">Delete</button>
+                    </form>
+                </td>
+                <td>
+                    <form method="post" th:action="@{/admin/users/{id}/password(id=${u.id()})}">
+                        <fieldset role="group">
+                            <input type="password" name="password" minlength="8" required aria-label="New password"
+                                   autocomplete="new-password" placeholder="8+ characters">
+                            <button type="submit" class="small outline">Set</button>
+                        </fieldset>
+                    </form>
+                </td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <article>
+        <h2>Add a login</h2>
+        <form th:action="@{/admin/users}" method="post">
+            <div class="grid">
+                <label>Name
+                    <input name="name" required maxlength="100" placeholder="Priya">
+                </label>
+                <label>Email
+                    <input name="email" type="email" required maxlength="200" placeholder="priya@example.com">
+                </label>
+            </div>
+            <div class="grid">
+                <label>Role
+                    <select name="role">
+                        <option th:each="r : ${roles}" th:value="${r}" th:text="${r.label()}"
+                                th:selected="${r.name() == 'SUPERVISOR'}">Supervisor</option>
+                    </select>
+                </label>
+                <label>Which agent (agent logins only)
+                    <select name="agentId">
+                        <option value="">Not an agent</option>
+                        <option th:each="a : ${agentsWithoutLogin}" th:value="${a.id()}" th:text="${a.name()}">Asha</option>
+                    </select>
+                </label>
+                <label>Password
+                    <input name="password" type="password" minlength="8" required autocomplete="new-password"
+                           placeholder="8+ characters">
+                </label>
+            </div>
+            <button type="submit">Add login</button>
+        </form>
+    </article>
+</main>
+</body>
+</html>
